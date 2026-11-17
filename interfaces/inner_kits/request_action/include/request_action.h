@@ -37,10 +37,10 @@ static const std::string UPLOAD_PERMISSION = "ohos.permission.UPLOAD_SESSION_MAN
 class RequestAction {
 public:
     /**
-     * @brief Get the reference to the RequestAction singleton.
-     * @return Const reference to the singleton, unique within the process.
+     * @brief Get the RequestAction singleton.
+     * @return Pointer to the singleton, unique within the process.
      */
-    static const std::unique_ptr<RequestAction> &GetInstance();
+    static RequestAction *GetInstance();
     /**
      * @brief Create a single task and return its task ID.
      * @param builder Task builder with the configuration already assembled.

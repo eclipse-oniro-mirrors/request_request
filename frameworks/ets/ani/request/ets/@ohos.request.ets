@@ -1305,6 +1305,13 @@ export default namespace request {
           return getTaskSync(context, id, token);
         }).then((content: Any) => {
           const task: Task = content as Task;
+          if (task == undefined) {
+            reject({
+              code: EXCEPTION_OTHERS,
+              message: "getTask returned an empty result",
+            } as BusinessError);
+            return;
+          }
           taskMap.set(task.tid, task);
           resolve(task);
         }, (err: Error): void => {
