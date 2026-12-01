@@ -22,6 +22,7 @@
 #define private public
 #define protected public
 
+#include <fcntl.h>
 #include <gtest/gtest.h>
 #include <sys/socket.h>
 
@@ -1154,6 +1155,9 @@ HWTEST_F(RequestManagerImplTest, CreateFileCloseTest001, TestSize.Level1)
 {
     int fds[2];
     ASSERT_GE(socketpair(AF_UNIX, SOCK_STREAM, 0, fds), 0);
+    // The fd delivery contract: production Create() closes user-file fds with
+    // REQUEST_FDSAN_TAG, so the tag must be set before the fd is handed over.
+    fdsan_exchange_owner_tag(fds[0], 0, REQUEST_FDSAN_TAG);
     FileSpec userFile;
     userFile.isUserFile = true;
     userFile.fd = fds[0];

@@ -1384,6 +1384,9 @@ HWTEST_F(ResponseMessageReceiverTest, BeginReceiveTest001, TestSize.Level1)
     EXPECT_EQ(receiver->sockFd_, -1);
     int fd[2];
     ASSERT_GE(socketpair(AF_UNIX, SOCK_STREAM, 0, fd), 0);
+    // The fd delivery contract: ShutdownChannel() closes the bound fd with
+    // REQUEST_FDSAN_TAG, so the tag must be set before the fd is handed over.
+    fdsan_exchange_owner_tag(fd[0], 0, REQUEST_FDSAN_TAG);
     auto boundReceiver = std::make_shared<ResponseMessageReceiver>(&handler, fd[0]);
     boundReceiver->BeginReceive();
     EXPECT_EQ(boundReceiver->sockFd_, fd[0]);
