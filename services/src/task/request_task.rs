@@ -322,7 +322,7 @@ impl RequestTask {
     /// * `Ok(RequestTask)` - The newly created task.
     /// * `Err(ErrorCode)` - If there was an error creating the task.
     pub(crate) fn new_by_info(
-        config: TaskConfig,
+        mut config: TaskConfig,
         #[cfg(feature = "oh")] system: SystemConfig,
         info: TaskInfo,
         client_manager: ClientManagerEntry,
@@ -330,9 +330,9 @@ impl RequestTask {
     ) -> Result<RequestTask, ErrorCode> {
         let rest_time = get_rest_time(&config, info.task_time);
         #[cfg(feature = "oh")]
-        let (files, client) = check_config(&config, rest_time, system)?;
+        let (files, client) = check_config(&mut config, rest_time, system)?;
         #[cfg(not(feature = "oh"))]
-        let (files, client) = check_config(&config, rest_time)?;
+        let (files, client) = check_config(&mut config, rest_time)?;
 
         let file_len = files.files.len();
         let action = config.common_data.action;
@@ -988,7 +988,7 @@ fn check_path(path: &str) -> bool {
 /// * `Err(ErrorCode)` - If the configuration is invalid or files cannot be
 ///   opened.
 pub(crate) fn check_config(
-    config: &TaskConfig,
+    config: &mut TaskConfig,
     total_timeout: u64,
     #[cfg(feature = "oh")] system: SystemConfig,
 ) -> Result<(AttachedFiles, Client), ErrorCode> {
@@ -1005,6 +1005,8 @@ pub(crate) fn check_config(
     if !config.certs_path.iter().all(|path| check_path(path)) {
         return Err(ErrorCode::Other);
     }
+    // `open` takes over the user-file descriptors (FileSpec.fd becomes
+    // None); the rejected-branch leak safety comes from File drop (RAII).
     let files = AttachedFiles::open(config).map_err(|_| ErrorCode::FileOperationErr)?;
     #[cfg(feature = "oh")]
     let client = build_client(config, total_timeout, system).map_err(|_| ErrorCode::Other)?;

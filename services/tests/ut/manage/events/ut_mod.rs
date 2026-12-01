@@ -104,7 +104,7 @@ fn ut_task_manager_start() {
     .redirect(true)
     .uid(uid)
     .build();
-    let (event, rx) = TaskManagerEvent::construct(config.clone());
+    let (event, rx) = TaskManagerEvent::construct(config);
     TASK_MANGER.send_event(event);
     let task_id = rx.get().unwrap().unwrap();
     let (event, rx) = TaskManagerEvent::start(uid, task_id);
@@ -141,7 +141,7 @@ fn ut_task_manager_pause_resume() {
     .redirect(true)
     .uid(uid)
     .build();
-    let (event, rx) = TaskManagerEvent::construct(config.clone());
+    let (event, rx) = TaskManagerEvent::construct(config);
     TASK_MANGER.send_event(event);
     let task_id = rx.get().unwrap().unwrap();
     let (event, _rx) = TaskManagerEvent::start(uid, task_id);
@@ -180,7 +180,7 @@ fn ut_task_manager_stop_resume() {
     .redirect(true)
     .uid(uid)
     .build();
-    let (event, rx) = TaskManagerEvent::construct(config.clone());
+    let (event, rx) = TaskManagerEvent::construct(config);
     TASK_MANGER.send_event(event);
     let task_id = rx.get().unwrap().unwrap();
     let (event, _rx) = TaskManagerEvent::start(uid, task_id);

@@ -33,7 +33,7 @@ use crate::task::request_task::{check_config, RequestTask, TaskError};
 const GITEE_FILE_LEN: u64 = 1042003;
 const FS_FILE_LEN: u64 = 274619168;
 
-fn build_task(config: TaskConfig) -> Arc<RequestTask> {
+fn build_task(mut config: TaskConfig) -> Arc<RequestTask> {
     static CLIENT: Lazy<ClientManagerEntry> = Lazy::new(|| ClientManager::init());
     static RUN_COUNT_MANAGER: Lazy<RunCountManagerEntry> =
         Lazy::new(|| RunCountManager::init());
@@ -42,7 +42,7 @@ fn build_task(config: TaskConfig) -> Arc<RequestTask> {
     static TASK_MANGER: Lazy<TaskManagerTx> = Lazy::new(|| {
         TaskManager::init(RUN_COUNT_MANAGER.clone(), CLIENT.clone(), NETWORK.clone())
     });
-    let (files, client) = check_config(&config, 0).unwrap();
+    let (files, client) = check_config(&mut config, 0).unwrap();
 
     let task = Arc::new(RequestTask::new(
         config,

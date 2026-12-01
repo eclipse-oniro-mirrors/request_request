@@ -20,7 +20,7 @@
 
 use std::collections::{HashMap, HashSet};
 use std::fs::File;
-use std::os::fd::{FromRawFd, IntoRawFd, RawFd};
+use std::os::fd::{AsRawFd, FromRawFd};
 
 pub use ffi::{Action, Mode};
 use ipc::IpcStatusCode;
@@ -507,8 +507,12 @@ impl ConfigBuilder {
     }
 
     /// Constructs the final TaskConfig from the builder's current state.
+    ///
+    /// Moves the accumulated config out (the builder is left with defaults):
+    /// a `TaskConfig` with user files owns live descriptors, and a clone
+    /// would silently drop them (see the `FileSpec` clone impl).
     pub fn build(&mut self) -> TaskConfig {
-        self.inner.clone()
+        std::mem::take(&mut self.inner)
     }
 
     /// Sets whether to follow HTTP redirects.
@@ -603,8 +607,21 @@ impl Serialize for TaskConfig {
             parcel.write(&file_spec.mime_type)?;
             parcel.write(&file_spec.is_user_file)?;
             if file_spec.is_user_file {
-                // Safety: If is_user_file is true, the `fd` must be valid
-                let file = unsafe { File::from_raw_fd(file_spec.fd.unwrap()) };
+                // Write the fd *number* as a borrow: `write_file` only
+                // extracts the number (its `into_raw_fd` never closes), and
+                // the C++ `WriteFileDescriptor` dups its own copy that the
+                // parcel closes on destruction. Ownership stays with this
+                // config's `File` the whole time, so serializing cannot
+                // leak or close anything it does not own.
+                let raw = file_spec
+                    .fd
+                    .as_ref()
+                    .map(|file| file.as_raw_fd())
+                    .ok_or(ipc::IpcStatusCode::Failed)?;
+                // Safety: the fd is valid and owned by `file_spec.fd` for the
+                // duration of this call; the File wrapper is consumed by
+                // `write_file` without closing (see above).
+                let file = unsafe { File::from_raw_fd(raw) };
                 parcel.write_file(file)?;
             }
         }
@@ -765,7 +782,7 @@ impl Deserialize for TaskConfig {
             let file_name: String = parcel.read()?;
             let mime_type: String = parcel.read()?;
             let is_user_file: bool = parcel.read()?;
-            let mut fd: Option<RawFd> = None;
+            let mut fd: Option<File> = None;
             if is_user_file {
                 // Safety: Assumes the IPC system provides a valid file descriptor
                 let raw_fd = unsafe { parcel.read_raw_fd() };
@@ -778,9 +795,10 @@ impl Deserialize for TaskConfig {
                     );
                     return Err(IpcStatusCode::Failed);
                 }
-                // Safety: Transfers ownership of the raw file descriptor
-                let ipc_fd = unsafe { File::from_raw_fd(raw_fd) };
-                fd = Some(ipc_fd.into_raw_fd());
+                // Safety: The IPC layer duplicated this descriptor into our
+                // process; take ownership so RAII closes it on any later
+                // failure (a rejected TaskConfig must not leak fds).
+                fd = Some(unsafe { File::from_raw_fd(raw_fd) });
             }
             file_specs.push(FileSpec {
                 name,
@@ -910,4 +928,13 @@ impl Deserialize for TaskConfig {
 #[cfg(test)]
 mod ut_config {
     include!("../../tests/ut/task/ut_config.rs");
+}
+
+// fd leak regression tests for the CONSTRUCT failure paths
+// (security/1119). Device-only: the fixtures need a real MsgParcel
+// write_file/read_raw_fd round trip backed by the OH binder runtime.
+#[cfg(feature = "oh")]
+#[cfg(test)]
+mod ut_fd_leak {
+    include!("../../tests/ut/task/ut_fd_leak.rs");
 }

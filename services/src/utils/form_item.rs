@@ -18,13 +18,18 @@
 //! file uploads.
 
 use std::fs::File;
-use std::os::fd::{IntoRawFd, RawFd};
 
 /// Specifies details about a file for upload operations.
 ///
 /// Contains metadata about a file including its name, path, MIME type, and
 /// whether it's a user-provided file with an associated file descriptor.
-#[derive(Clone, Debug)]
+///
+/// `fd` owns its descriptor: dropping a `FileSpec` closes it, so a rejected
+/// task config never leaks the descriptors the caller attached (they were
+/// duplicated into this process by the IPC layer). Code that only needs the
+/// descriptor number (serialization, FFI structs) borrows it via `as_raw_fd`
+/// or clones a new descriptor with `try_clone`.
+#[derive(Debug)]
 pub struct FileSpec {
     /// The form field name associated with this file.
     pub name: String,
@@ -36,9 +41,30 @@ pub struct FileSpec {
     pub mime_type: String,
     /// Flag indicating whether this is a user-provided file.
     pub is_user_file: bool,
-    /// File descriptor for the opened file, only valid when `is_user_file` is
-    /// true.
-    pub fd: Option<RawFd>,
+    /// Owned file for the user-provided file, only valid when
+    /// `is_user_file` is true.
+    pub fd: Option<File>,
+}
+
+impl Clone for FileSpec {
+    /// Clones the metadata; the descriptor stays with the original.
+    ///
+    /// Every existing `file_specs.clone()` site (e.g. building `TaskInfo`
+    /// from a live task) wants a metadata view: the FFI structs and the stub
+    /// serializers never carried the fd across, and a kernel-level `dup`
+    /// here would create a second owner whose drop closes the fd while the
+    /// task still uses it. Needing the descriptor on both sides is
+    /// `File::try_clone`'s job, done explicitly at the call site.
+    fn clone(&self) -> Self {
+        Self {
+            name: self.name.clone(),
+            path: self.path.clone(),
+            file_name: self.file_name.clone(),
+            mime_type: self.mime_type.clone(),
+            is_user_file: self.is_user_file,
+            fd: None,
+        }
+    }
 }
 
 impl FileSpec {
@@ -48,13 +74,9 @@ impl FileSpec {
     /// * `file` - The user-provided `File` object to be uploaded.
     ///
     /// # Returns
-    /// A new `FileSpec` with `is_user_file` set to `true` and the file
-    /// descriptor extracted from the provided file.
-    ///
-    /// # Safety
-    /// This function consumes the `File` and converts it to a raw file
-    /// descriptor. It's the caller's responsibility to ensure the file
-    /// descriptor is properly managed and closed when no longer needed.
+    /// A new `FileSpec` with `is_user_file` set to `true`, taking over the
+    /// provided file. Its descriptor closes when the spec (or its clones of
+    /// the string fields) is dropped.
     ///
     /// # Examples
     /// ```
@@ -75,14 +97,14 @@ impl FileSpec {
     /// ```
     pub fn user_file(file: File) -> Self {
         // Create a file spec with empty metadata strings but set is_user_file flag
-        // and extract the file descriptor from the provided File object
+        // and take over the File object as-is (same type, no conversion)
         Self {
             name: "".to_string(),
             path: "".to_string(),
             file_name: "".to_string(),
             mime_type: "".to_string(),
             is_user_file: true,
-            fd: Some(file.into_raw_fd()),
+            fd: Some(file),
         }
     }
 }
