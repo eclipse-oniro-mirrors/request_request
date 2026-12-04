@@ -57,7 +57,7 @@ ohos_rust_shared_library("request_ani") {
 
 generate_static_abc("request") {
   base_url = "./ets"
-  files = [ "ets/@ohos.request.ets" ]
+  files = [ "ets/@ohos.request.ats" ]
   is_boot_abc = "True"
   device_dst_file = "/system/framework/request.abc"
 }
