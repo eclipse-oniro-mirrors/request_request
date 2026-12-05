@@ -251,7 +251,8 @@ impl TaskInfo {
 
     /// Creates a list of `EachFileStatus` objects representing the status of
     /// each file. When the task failed due to a protocol error, the message
-    /// is enriched with the specific HTTP status code.
+    /// is enriched with the specific HTTP status code. When it failed with an
+    /// OTHERS error, the message is enriched with a sanitized cause phrase.
     pub(crate) fn build_each_file_status(&self) -> Vec<EachFileStatus> {
         let mut statuses = EachFileStatus::create_each_file_status(
             &self.file_specs,
@@ -266,6 +267,16 @@ impl TaskInfo {
                 let detailed = format!("Http protocol error: {} {}", http_code, phrase);
                 for s in &mut statuses {
                     if s.reason == Reason::ProtocolError {
+                        s.message = detailed.clone();
+                    }
+                }
+            }
+        } else if reason == Reason::OthersError {
+            let cause = super::http_error_registry::take_others_message(self.common_data.task_id);
+            if let Some(cause) = cause {
+                let detailed = format!("{}: {}", reason.to_str(), cause);
+                for s in &mut statuses {
+                    if s.reason == Reason::OthersError {
                         s.message = detailed.clone();
                     }
                 }

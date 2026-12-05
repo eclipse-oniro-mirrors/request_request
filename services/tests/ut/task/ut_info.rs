@@ -12,7 +12,9 @@
 // limitations under the License.
 
 use super::*;
-use crate::task::http_error_registry::{set_http_status_code, take_http_status_code};
+use crate::task::http_error_registry::{
+    set_http_status_code, set_others_message, take_http_status_code, take_others_message,
+};
 use crate::task::reason::Reason;
 use crate::utils::form_item::FileSpec;
 
@@ -121,4 +123,151 @@ fn ut_build_each_file_status_non_protocol_error() {
     }];
     let result = info.build_each_file_status();
     assert_eq!(result[0].message, Reason::IoError.to_str());
+}
+
+// @tc.name: ut_build_each_file_status_others_error_with_cause
+// @tc.desc: Test build_each_file_status enriches message with recorded cause for OthersError
+// @tc.precon: NA
+// @tc.step: 1. Create TaskInfo with OthersError reason
+//           2. Record a sanitized cause via the others message registry
+//           3. Call build_each_file_status
+// @tc.expect: message is "Some other error occured: response body incomplete"
+// @tc.type: FUNC
+// @tc.require: issues#1205
+// @tc.level: Level 1
+#[test]
+fn ut_build_each_file_status_others_error_with_cause() {
+    let mut info = TaskInfo::new();
+    info.common_data.task_id = 888004;
+    info.common_data.reason = 20; // Reason::OthersError
+    info.progress.common_data.index = 0;
+    info.file_specs = vec![FileSpec {
+        name: "f".to_string(),
+        path: "/tmp/f".to_string(),
+        file_name: "f".to_string(),
+        mime_type: "text/plain".to_string(),
+        is_user_file: false,
+        fd: None,
+    }];
+    set_others_message(
+        888004,
+        &ylong_http_client::HttpClientError::other("Response body incomplete"),
+    );
+    let result = info.build_each_file_status();
+    assert_eq!(result[0].message, "Some other error occured: response body incomplete");
+}
+
+// @tc.name: ut_build_each_file_status_others_error_without_cause
+// @tc.desc: Test build_each_file_status with OthersError but no cause recorded falls back to generic message
+// @tc.precon: NA
+// @tc.step: 1. Create TaskInfo with OthersError reason
+//           2. Do NOT record any cause
+//           3. Call build_each_file_status
+// @tc.expect: message is the default "Some other error occured"
+// @tc.type: FUNC
+// @tc.require: issues#1205
+// @tc.level: Level 1
+#[test]
+fn ut_build_each_file_status_others_error_without_cause() {
+    let mut info = TaskInfo::new();
+    info.common_data.task_id = 888005;
+    info.common_data.reason = 20; // Reason::OthersError
+    info.progress.common_data.index = 0;
+    info.file_specs = vec![FileSpec {
+        name: "f".to_string(),
+        path: "/tmp/f".to_string(),
+        file_name: "f".to_string(),
+        mime_type: "text/plain".to_string(),
+        is_user_file: false,
+        fd: None,
+    }];
+    // Ensure no leftover message from other tests
+    take_others_message(888005);
+    let result = info.build_each_file_status();
+    assert_eq!(result[0].message, "Some other error occured");
+}
+
+// @tc.name: ut_build_each_file_status_others_error_once_only
+// @tc.desc: Test the recorded cause is consumed exactly once; the second call falls back to generic message
+// @tc.precon: NA
+// @tc.step: 1. Create TaskInfo with OthersError reason and record a cause
+//           2. Call build_each_file_status twice
+// @tc.expect: first call returns enriched message, second call returns generic message
+// @tc.type: FUNC
+// @tc.require: issues#1205
+// @tc.level: Level 1
+#[test]
+fn ut_build_each_file_status_others_error_once_only() {
+    let mut info = TaskInfo::new();
+    info.common_data.task_id = 888006;
+    info.common_data.reason = 20; // Reason::OthersError
+    info.progress.common_data.index = 0;
+    info.file_specs = vec![FileSpec {
+        name: "f".to_string(),
+        path: "/tmp/f".to_string(),
+        file_name: "f".to_string(),
+        mime_type: "text/plain".to_string(),
+        is_user_file: false,
+        fd: None,
+    }];
+    set_others_message(
+        888006,
+        &ylong_http_client::HttpClientError::other("UploadOperator failed"),
+    );
+    let first = info.build_each_file_status();
+    assert_eq!(first[0].message, "Some other error occured: upload operator failed");
+    let second = info.build_each_file_status();
+    assert_eq!(second[0].message, "Some other error occured");
+}
+
+// @tc.name: ut_set_others_message_unknown_cause_not_stored
+// @tc.desc: Test set_others_message stores nothing when the error matches no known cause, preventing detail leaks
+// @tc.precon: NA
+// @tc.step: 1. Build an error whose Display matches no whitelist marker
+//           2. Call set_others_message, then take_others_message
+// @tc.expect: take returns None so the generic message is kept
+// @tc.type: FUNC
+// @tc.require: issues#1205
+// @tc.level: Level 1
+#[test]
+fn ut_set_others_message_unknown_cause_not_stored() {
+    let err =
+        ylong_http_client::HttpClientError::other("secret internal path /data/xxx");
+    set_others_message(888007, &err);
+    assert!(take_others_message(888007).is_none());
+}
+
+// @tc.name: ut_build_each_file_status_others_error_keeps_default_reason_untouched
+// @tc.desc: Test OTHERS enrichment only applies to OthersError entries, leaving Reason::Default entries untouched
+// @tc.precon: NA
+// @tc.step: 1. Create TaskInfo with OthersError reason, index 1, two file specs
+//           2. Record a cause and call build_each_file_status
+// @tc.expect: entry with Reason::Default keeps empty message, entry with OthersError is enriched
+// @tc.type: FUNC
+// @tc.require: issues#1205
+// @tc.level: Level 1
+#[test]
+fn ut_build_each_file_status_others_error_keeps_default_reason_untouched() {
+    let mut info = TaskInfo::new();
+    info.common_data.task_id = 888008;
+    info.common_data.reason = 20; // Reason::OthersError
+    info.progress.common_data.index = 1;
+    let file_spec = FileSpec {
+        name: "f".to_string(),
+        path: "/tmp/f".to_string(),
+        file_name: "f".to_string(),
+        mime_type: "text/plain".to_string(),
+        is_user_file: false,
+        fd: None,
+    };
+    info.file_specs = vec![file_spec.clone(), file_spec];
+    set_others_message(
+        888008,
+        &ylong_http_client::HttpClientError::other("Response body incomplete"),
+    );
+    let result = info.build_each_file_status();
+    assert_eq!(result[0].reason, Reason::Default);
+    assert_eq!(result[0].message, Reason::Default.to_str());
+    assert_eq!(result[1].reason, Reason::OthersError);
+    assert_eq!(result[1].message, "Some other error occured: response body incomplete");
 }
