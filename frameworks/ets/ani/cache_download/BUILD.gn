@@ -122,7 +122,7 @@ ohos_rust_shared_library("cache_download_ani") {
 
 generate_static_abc("cache_download") {
   base_url = "./ets"
-  files = [ "ets/@ohos.request.cacheDownload.ets" ]
+  files = [ "ets/@ohos.request.cacheDownload.ats" ]
   is_boot_abc = "True"
   device_dst_file = "/system/framework/cache_download.abc"
 }

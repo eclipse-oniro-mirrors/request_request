@@ -67,7 +67,7 @@ ohos_shared_library("requestmodule_ani") {
 
 generate_static_abc("requestmodule_abc") {
   base_url = "./ets"
-  files = [ "./ets/@ohos.request.ets" ]
+  files = [ "./ets/@ohos.request.ats" ]
   dst_file = "$target_out_dir/requestmodule.abc"
   out_puts = [ "$target_out_dir/requestmodule.abc" ]
   is_boot_abc = "True"
