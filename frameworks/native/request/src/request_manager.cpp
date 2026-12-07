@@ -23,9 +23,11 @@
 
 namespace OHOS::Request {
 
-const std::unique_ptr<RequestManager> &RequestManager::GetInstance()
+RequestManager *RequestManager::GetInstance()
 {
-    static std::unique_ptr<RequestManager> instance(new RequestManager());
+    // Leaky singleton: must outlive static destruction because binder threads may
+    // still dispatch SA callbacks during process exit (use-after-free if freed).
+    static RequestManager *instance = new RequestManager();
     return instance;
 }
 

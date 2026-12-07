@@ -37,25 +37,37 @@ SysNetProxyManager &SysNetProxyManager::GetInstance()
 void SysNetProxyManager::SubscriberEvent()
 {
     REQUEST_HILOGD("SubscriberEvent start.");
-    if (subscriber_) {
-        REQUEST_HILOGE("Common Event is already subscribered.");
-        return;
-    }
     {
-        // Fetch the proxy from the OH network outside the lock (IPC), then
-        // publish it under the lock so snapshot readers never observe a
-        // half-updated triple.
-        std::string host;
-        std::string port;
-        std::string exclusionList;
-        InitProxy(host, port, exclusionList);
+        // Proper double-checked locking for the static subscriber_: the check and
+        // the assignment must both be under proxyMutex, otherwise concurrent
+        // callers race on the shared_ptr control block (CWE-362). The early check
+        // avoids the network IPC below when a subscription already exists.
+        std::unique_lock<std::shared_mutex> lock(proxyMutex);
+        if (subscriber_) {
+            REQUEST_HILOGE("Common Event is already subscribered.");
+            return;
+        }
+    }
+    // Fetch the proxy from the OH network outside the lock (IPC), then publish
+    // it under the lock so snapshot readers never observe a half-updated triple.
+    std::string host;
+    std::string port;
+    std::string exclusionList;
+    InitProxy(host, port, exclusionList);
+    {
         std::unique_lock<std::shared_mutex> lock(proxyMutex);
         SetHttpProxy(host, port, exclusionList);
+        // Re-check under the lock: another caller may have subscribed while the
+        // network IPC above was running outside the lock.
+        if (subscriber_) {
+            REQUEST_HILOGE("Common Event is already subscribered.");
+            return;
+        }
+        OHOS::EventFwk::MatchingSkills matchingSkills;
+        matchingSkills.AddEvent(OHOS::EventFwk::CommonEventSupport::COMMON_EVENT_HTTP_PROXY_CHANGE);
+        OHOS::EventFwk::CommonEventSubscribeInfo subscribeInfo(matchingSkills);
+        subscriber_ = std::make_shared<SysNetProxySubscriber>(subscribeInfo);
     }
-    OHOS::EventFwk::MatchingSkills matchingSkills;
-    matchingSkills.AddEvent(OHOS::EventFwk::CommonEventSupport::COMMON_EVENT_HTTP_PROXY_CHANGE);
-    OHOS::EventFwk::CommonEventSubscribeInfo subscribeInfo(matchingSkills);
-    subscriber_ = std::make_shared<SysNetProxySubscriber>(subscribeInfo);
 
     bool subscribeResult = OHOS::EventFwk::CommonEventManager::SubscribeCommonEvent(subscriber_);
     if (subscribeResult == false) {

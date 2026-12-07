@@ -48,9 +48,11 @@ namespace fs = std::filesystem;
 static std::mutex taskMutex_;
 static std::map<std::string, Config> taskMap_;
 
-const std::unique_ptr<RequestAction> &RequestAction::GetInstance()
+RequestAction *RequestAction::GetInstance()
 {
-    static std::unique_ptr<RequestAction> instance = std::make_unique<RequestAction>();
+    // Leaky singleton: must outlive static destruction because binder threads may
+    // still dispatch SA callbacks during process exit (use-after-free if freed).
+    static RequestAction *instance = new RequestAction();
     return instance;
 }
 

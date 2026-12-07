@@ -238,7 +238,7 @@ HWTEST_F(RunningTaskCountTest, NotifyAllObserversTest001, TestSize.Level1)
  * @tc.desc: FwkRunningTaskCountManager::GetInstance always hands out the same
  *           singleton instance and reads and writes go through it
  * @tc.precon: NA
- * @tc.step: 1. Fetch the instance twice by reference
+ * @tc.step: 1. Fetch the instance twice by pointer
  *           2. Compare the underlying pointers
  *           3. Set a count on the first handle and read it back via the second
  * @tc.expect: Both handles point to the same object and the count round-trips
@@ -248,11 +248,11 @@ HWTEST_F(RunningTaskCountTest, NotifyAllObserversTest001, TestSize.Level1)
  */
 HWTEST_F(RunningTaskCountTest, ManagerGetInstanceTwiceTest001, TestSize.Level1)
 {
-    std::unique_ptr<FwkRunningTaskCountManager> &first = FwkRunningTaskCountManager::GetInstance();
-    std::unique_ptr<FwkRunningTaskCountManager> &second = FwkRunningTaskCountManager::GetInstance();
-    EXPECT_NE(first.get(), nullptr);
-    EXPECT_NE(second.get(), nullptr);
-    EXPECT_EQ(first.get(), second.get());
+    FwkRunningTaskCountManager *first = FwkRunningTaskCountManager::GetInstance();
+    FwkRunningTaskCountManager *second = FwkRunningTaskCountManager::GetInstance();
+    EXPECT_NE(first, nullptr);
+    EXPECT_NE(second, nullptr);
+    EXPECT_EQ(first, second);
     int count = first->GetCount();
     first->SetCount(count);
     EXPECT_EQ(second->GetCount(), count);
@@ -273,7 +273,7 @@ HWTEST_F(RunningTaskCountTest, ManagerGetInstanceTwiceTest001, TestSize.Level1)
  */
 HWTEST_F(RunningTaskCountTest, DetachNotFoundTest001, TestSize.Level1)
 {
-    auto &mgr = FwkRunningTaskCountManager::GetInstance();
+    auto *mgr = FwkRunningTaskCountManager::GetInstance();
     bool hadObserver = mgr->HasObserver();
     std::shared_ptr<IRunningTaskObserver> ob = std::make_shared<FwkTestOberver>();
     mgr->DetachObserver(ob);

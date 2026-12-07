@@ -45,7 +45,7 @@ private:
 
 class FwkRunningTaskCountManager {
 public:
-    static std::unique_ptr<FwkRunningTaskCountManager> &GetInstance();
+    static FwkRunningTaskCountManager *GetInstance();
     int32_t GetCount();
     void SetCount(int runCount);
     void AttachObserver(std::shared_ptr<IRunningTaskObserver> ob);

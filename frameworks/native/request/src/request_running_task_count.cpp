@@ -51,9 +51,11 @@ std::shared_ptr<IRunningTaskObserver> FwkIRunningTaskObserver::GetInnerObserver(
 }
 
 // impl FwkRunningTaskCountManager
-std::unique_ptr<FwkRunningTaskCountManager> &FwkRunningTaskCountManager::GetInstance()
+FwkRunningTaskCountManager *FwkRunningTaskCountManager::GetInstance()
 {
-    static std::unique_ptr<FwkRunningTaskCountManager> instance(new FwkRunningTaskCountManager());
+    // Leaky singleton: must outlive static destruction because binder threads may
+    // still dispatch SA callbacks during process exit (use-after-free if freed).
+    static FwkRunningTaskCountManager *instance = new FwkRunningTaskCountManager();
     return instance;
 }
 
