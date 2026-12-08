@@ -108,11 +108,11 @@ impl RequestServiceStub {
 
             // Parse and validate task ID format
             let Ok(task_id) = task_id.parse::<u32>() else {
-                error!("Service set_max_speed, failed: tid not valid: {}", task_id);
+                error!("Service set_max_speed, failed: tid not valid");
                 sys_event!(
                     ExecError,
                     DfxCode::INVALID_IPC_MESSAGE_A42,
-                    &format!("Service set_max_speed, failed: tid not valid: {}", task_id)
+                    "Service set_max_speed, failed: tid not valid"
                 );
                 set_code_with_index(&mut vec, i, ErrorCode::TaskNotFound);
                 continue;

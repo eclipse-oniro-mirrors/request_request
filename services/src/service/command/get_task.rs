@@ -55,22 +55,19 @@ impl RequestServiceStub {
     pub(crate) fn get_task(&self, data: &mut MsgParcel, reply: &mut MsgParcel) -> IpcResult<()> {
         // Read task ID from input parcel
         let task_id: String = data.read()?;
-        info!("Service getTask tid {}", task_id);
 
         // Validate and parse task ID as a 32-bit integer
         let Ok(task_id) = task_id.parse::<u32>() else {
-            error!(
-                "End Service getTask, tid: {}, failed: task_id or token not valid",
-                task_id
-            );
+            error!("End Service getTask, failed: task_id or token not valid");
             sys_event!(
                 ExecError,
                 DfxCode::INVALID_IPC_MESSAGE_A24,
-                &format!("End Service getTask, tid: {}, failed: task_id or token not valid", task_id)
+                "End Service getTask, failed: task_id or token not valid"
             );
             reply.write(&(ErrorCode::TaskNotFound as i32))?;
             return Err(IpcStatusCode::Failed);
         };
+        info!("Service getTask tid {}", task_id);
 
         // Verify calling process has permission to access this task
         // Application identity.

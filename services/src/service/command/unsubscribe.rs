@@ -49,7 +49,6 @@ impl RequestServiceStub {
     pub(crate) fn unsubscribe(&self, data: &mut MsgParcel, reply: &mut MsgParcel) -> IpcResult<()> {
         // Read task ID from input parcel
         let task_id: String = data.read()?;
-        info!("Service unsubscribe tid {}", task_id);
 
         // Validate and parse task ID format
         let Ok(task_id) = task_id.parse::<u32>() else {
@@ -62,6 +61,7 @@ impl RequestServiceStub {
             reply.write(&(ErrorCode::TaskNotFound as i32))?;
             return Err(IpcStatusCode::Failed);
         };
+        info!("Service unsubscribe tid {}", task_id);
         
         // Get caller's UID for permission validation
         // Application identity.

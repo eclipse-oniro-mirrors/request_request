@@ -98,19 +98,19 @@ impl RequestServiceStub {
         // Process each task ID individually
         for i in 0..len {
             let task_id: String = data.read()?;
-            info!("Service query tid {}", task_id);
 
             // Validate and convert task ID format
             let Ok(task_id) = task_id.parse::<u32>() else {
-                error!("Service query, failed: tid not valid: {}", task_id);
+                error!("Service query, failed: tid not valid");
                 sys_event!(
                     ExecError,
                     DfxCode::INVALID_IPC_MESSAGE_A06,
-                    &format!("Service query, failed: tid not valid: {}", task_id)
+                    "Service query, failed: tid not valid"
                 );
                 set_code_with_index_other(&mut vec, i, ErrorCode::TaskNotFound);
                 continue;
             };
+            info!("Service query tid {}", task_id);
 
             // Check if task exists and get its UID
             let task_uid = match RequestDb::get_instance().query_task_uid(task_id) {

@@ -93,18 +93,18 @@ impl RequestServiceStub {
         let mut vec = vec![ErrorCode::Other; len];
         for i in 0..len {
             let task_id: String = data.read()?;
-            info!("Service pause tid {}", task_id);
 
             let Ok(task_id) = task_id.parse::<u32>() else {
-                error!("Service pause, failed: tid not valid: {}", task_id);
+                error!("Service pause, failed: tid not valid");
                 sys_event!(
                     ExecError,
                     DfxCode::INVALID_IPC_MESSAGE_A04,
-                    &format!("Service pause, failed: tid not valid: {}", task_id)
+                    "Service pause, failed: tid not valid"
                 );
                 set_code_with_index(&mut vec, i, ErrorCode::TaskNotFound);
                 continue;
             };
+            info!("Service pause tid {}", task_id);
 
             // Get task owner's UID from database
             let task_uid = match RequestDb::get_instance().query_task_uid(task_id) {

@@ -80,19 +80,19 @@ impl RequestServiceStub {
         for i in 0..len {
             // Read task ID from input parcel
             let task_id: String = data.read()?;
-            info!("Service stop tid {}", task_id);
 
             // Parse and validate task ID format
             let Ok(task_id) = task_id.parse::<u32>() else {
-                error!("Service stop, failed: tid not valid: {}", task_id);
+                error!("Service stop, failed: tid not valid");
                 sys_event!(
                     ExecError,
                     DfxCode::INVALID_IPC_MESSAGE_A16,
-                    &format!("Service stop, failed: tid not valid: {}", task_id)
+                    "Service stop, failed: tid not valid"
                 );
                 set_code_with_index(&mut vec, i, ErrorCode::TaskNotFound);
                 continue;
             };
+            info!("Service stop tid {}", task_id);
 
             // Get task owner UID from database
             let task_uid = match RequestDb::get_instance().query_task_uid(task_id) {
