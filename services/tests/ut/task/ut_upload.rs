@@ -29,7 +29,7 @@ use crate::tests::test_init;
 
 const TEST_CONTENT: &str = "12345678910";
 
-fn build_task(config: TaskConfig) -> Arc<RequestTask> {
+fn build_task(mut config: TaskConfig) -> Arc<RequestTask> {
     let (tx, _) = unbounded_channel();
     let client_manager = ClientManagerEntry::new(tx);
     let system_config = unsafe { SYSTEM_CONFIG_MANAGER.assume_init_ref().system_config() };
@@ -43,7 +43,7 @@ fn build_task(config: TaskConfig) -> Arc<RequestTask> {
     let rest_time = get_rest_time(&config, 0);
 
     let (files, client) = check_config(
-        &config,
+        &mut config,
         rest_time,
         #[cfg(feature = "oh")]
         system_config,

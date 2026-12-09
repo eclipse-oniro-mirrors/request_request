@@ -18,7 +18,7 @@ use ylong_runtime::sync::mpsc::unbounded_channel;
 use super::database::RequestDb;
 use super::network::{NetworkInfo, NetworkInner, NetworkType};
 use super::TaskManager;
-use crate::config::{Action, ConfigBuilder, Mode};
+use crate::config::{Action, ConfigBuilder, Mode, TaskConfig};
 use crate::error::ErrorCode;
 use crate::info::{State, TaskInfo};
 use crate::manage::task_manager::{TaskManagerRx, TaskManagerTx};
@@ -66,19 +66,24 @@ fn ut_manager_state_change_error() {
     let mut manager = task_manager();
     let file_path = "test_files/ut_manager_state_change_error.txt";
 
-    let file = File::create(file_path).unwrap();
-    let config = ConfigBuilder::new()
-    .action(Action::Download)
-    .retry(true)
-    .mode(Mode::BackGround)
-    .file_spec(file)
-    .url("https://www.gitee.com/tiga-ultraman/downloadTests/releases/download/v1.01/test.txt")
-    .redirect(true)
-    .build();
-    let uid = config.common_data.uid;
+    let uid = TaskConfig::default().common_data.uid;
+    // Each create() consumes its own config: a FileSpec owns a live
+    // descriptor now, and cloning a config deliberately drops it (metadata
+    // view only), so re-open a user file per round instead of cloning.
+    let make_config = || {
+        let file = File::create(file_path).unwrap();
+        ConfigBuilder::new()
+        .action(Action::Download)
+        .retry(true)
+        .mode(Mode::BackGround)
+        .file_spec(file)
+        .url("https://www.gitee.com/tiga-ultraman/downloadTests/releases/download/v1.01/test.txt")
+        .redirect(true)
+        .build()
+    };
 
     // initialized
-    let task_id = manager.create(config.clone()).unwrap();
+    let task_id = manager.create(make_config()).unwrap();
     assert_eq!(
         task_into(task_id).progress.common_data.state,
         State::Initialized.repr
@@ -93,7 +98,7 @@ fn ut_manager_state_change_error() {
     );
 
     // started
-    let task_id = manager.create(config.clone()).unwrap();
+    let task_id = manager.create(make_config()).unwrap();
     assert_eq!(manager.start(uid, task_id), ErrorCode::ErrOk);
     assert_eq!(manager.resume(uid, task_id), ErrorCode::TaskStateErr);
     assert_eq!(manager.start(uid, task_id), ErrorCode::TaskStateErr);
@@ -104,7 +109,7 @@ fn ut_manager_state_change_error() {
     );
 
     // paused
-    let task_id = manager.create(config.clone()).unwrap();
+    let task_id = manager.create(make_config()).unwrap();
     assert_eq!(manager.start(uid, task_id), ErrorCode::ErrOk);
     assert_eq!(manager.pause(uid, task_id), ErrorCode::ErrOk);
     assert_eq!(manager.pause(uid, task_id), ErrorCode::TaskStateErr);
@@ -117,7 +122,7 @@ fn ut_manager_state_change_error() {
     );
 
     // stopped
-    let task_id = manager.create(config.clone()).unwrap();
+    let task_id = manager.create(make_config()).unwrap();
     assert_eq!(manager.start(uid, task_id), ErrorCode::ErrOk);
     assert_eq!(manager.stop(uid, task_id), ErrorCode::ErrOk);
     assert_eq!(manager.pause(uid, task_id), ErrorCode::TaskStateErr);
@@ -132,7 +137,7 @@ fn ut_manager_state_change_error() {
     );
 
     // resumed
-    let task_id = manager.create(config.clone()).unwrap();
+    let task_id = manager.create(make_config()).unwrap();
     assert_eq!(manager.start(uid, task_id), ErrorCode::ErrOk);
     assert_eq!(manager.pause(uid, task_id), ErrorCode::ErrOk);
     assert_eq!(manager.resume(uid, task_id), ErrorCode::ErrOk);

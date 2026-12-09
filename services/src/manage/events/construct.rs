@@ -107,7 +107,7 @@ impl TaskManager {
         // Calculate remaining time and validate task configuration
         let rest_time = get_rest_time(&config, 0);
         let (files, client) = check_config(
-            &config,
+            &mut config,
             rest_time,
             #[cfg(feature = "oh")]
             system_config,

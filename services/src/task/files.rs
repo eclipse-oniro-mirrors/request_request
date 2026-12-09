@@ -19,7 +19,7 @@
 
 use std::fs::{File, OpenOptions};
 use std::io;
-use std::os::fd::{AsRawFd, FromRawFd};
+use std::os::fd::AsRawFd;
 use std::os::unix::fs::OpenOptionsExt;
 use std::sync::{Arc, Mutex};
 
@@ -65,7 +65,11 @@ impl AttachedFiles {
     ///
     /// # Errors
     /// Returns a `ServiceError` if any file fails to open.
-    pub(crate) fn open(config: &TaskConfig) -> Result<AttachedFiles, ServiceError> {
+    ///
+    /// Takes the user-file descriptors out of `config`'s file specs (they
+    /// become `None`) and owns them in the returned `AttachedFiles` from
+    /// then on.
+    pub(crate) fn open(config: &mut TaskConfig) -> Result<AttachedFiles, ServiceError> {
         let (files, sizes) = open_task_files(config)?;
         let body_files = open_body_files(config)?;
         Ok(Self {
@@ -83,9 +87,20 @@ impl AttachedFiles {
 ///
 /// # Errors
 /// Returns a `ServiceError` if file opening or metadata retrieval fails.
-fn open_task_files(config: &TaskConfig) -> Result<(Files, Vec<i64>), ServiceError> {
+fn open_task_files(config: &mut TaskConfig) -> Result<(Files, Vec<i64>), ServiceError> {
     let tid = config.common_data.task_id;
     let uid = config.common_data.uid;
+
+    // Move the user files out of the specs up front: from here on
+    // the taken files live in `user_files` (closed by its drop on any failure)
+    // while the not-yet-taken ones remain owned by their `FileSpec` (also
+    // closed on drop), so a mid-loop failure can never leak either half.
+    // `&fs.path` borrows below also need the specs shared, not mutable.
+    let mut user_files: Vec<Option<File>> = config
+        .file_specs
+        .iter_mut()
+        .map(|fs| fs.fd.take())
+        .collect();
 
     let mut files = Vec::new();
     let mut sizes = Vec::new();
@@ -96,9 +111,10 @@ fn open_task_files(config: &TaskConfig) -> Result<(Files, Vec<i64>), ServiceErro
         match config.common_data.action {
             Action::Upload => {
                 let file = if fs.is_user_file {
-                    // For user-provided files, use the file descriptor directly
-                    match fs.fd {
-                        Some(fd) => unsafe { File::from_raw_fd(fd) },
+                    // For user-provided files, use the taken file as-is
+                    // (same type since the spec stores a File directly)
+                    match user_files[idx].take() {
+                        Some(file) => file,
                         None => {
                             error!("None user file failed - task_id: {}, idx: {}", tid, idx);
                             sys_event!(
@@ -137,9 +153,10 @@ fn open_task_files(config: &TaskConfig) -> Result<(Files, Vec<i64>), ServiceErro
             }
             Action::Download => {
                 let file = if fs.is_user_file {
-                    // For user-provided files, use the file descriptor directly
-                    match fs.fd {
-                        Some(fd) => unsafe { File::from_raw_fd(fd) },
+                    // For user-provided files, use the taken file as-is
+                    // (same type since the spec stores a File directly)
+                    match user_files[idx].take() {
+                        Some(file) => file,
                         None => {
                             error!("None user file failed - task_id: {}, idx: {}", tid, idx);
                             sys_event!(
