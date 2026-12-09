@@ -712,6 +712,10 @@ impl RequestTask {
                     Err(TaskError::Failed(Reason::LowSpeed))
                 } else {
                     self.network_retry().await?;
+                    // Record a sanitized cause for the failure notification;
+                    // details land in the message only, the reason code stays
+                    // `OthersError`.
+                    super::http_error_registry::set_others_message(self.task_id(), &err);
                     Err(TaskError::Failed(Reason::OthersError))
                 }
             }
