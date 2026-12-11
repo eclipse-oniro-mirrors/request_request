@@ -68,17 +68,17 @@ impl RequestServiceStub {
 
         // Read and parse task ID
         let task_id: String = data.read()?;
-        info!("Service change_mode tid {}", task_id);
         let Ok(task_id) = task_id.parse::<u32>() else {
-            error!("Service change_mode, failed: tid not valid: {}", task_id);
+            error!("Service change_mode, failed: tid not valid");
             sys_event!(
                 ExecError,
                 DfxCode::INVALID_IPC_MESSAGE_A44,
-                &format!("Service change_mode, failed: tid not valid: {}", task_id)
+                "Service change_mode, failed: tid not valid"
             );
             reply.write(&(ErrorCode::TaskNotFound as i32))?;
             return Err(IpcStatusCode::Failed);
         };
+        info!("Service change_mode tid {}", task_id);
 
         // Read and convert mode value
         let mode: u32 = data.read()?;

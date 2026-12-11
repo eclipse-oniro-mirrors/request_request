@@ -64,9 +64,8 @@ impl RequestServiceStub {
             return Err(IpcStatusCode::Failed);
         }
         
-        // Read and log the task ID from the incoming parcel
+        // Read the task ID from the incoming parcel
         let task_id: String = data.read()?;
-        info!("Service query mime type tid {}", task_id);
 
         // Validate and convert task ID to integer format
         let Ok(task_id) = task_id.parse::<u32>() else {
@@ -80,6 +79,7 @@ impl RequestServiceStub {
             reply.write(&(ErrorCode::TaskNotFound as i32))?;
             return Err(IpcStatusCode::Failed);
         };
+        info!("Service query mime type tid {}", task_id);
 
         // Verify task ownership by checking UID
         // Application identity.
