@@ -281,6 +281,7 @@ int32_t JsTask::AuthorizePath(const Config &config)
                 continue;
             }
             if (!PathUtils::AddPathsToMap(fileSpec.uri, config.action)) {
+                REQUEST_HILOGE("Add Path acl failed, %{public}s", PathUtils::ShieldPath(fileSpec.uri).c_str());
                 return E_FILE_IO;
             }
         }
@@ -288,6 +289,7 @@ int32_t JsTask::AuthorizePath(const Config &config)
         for (auto &path : config.bodyFileNames) {
             // bodyFileNames need rw.
             if (!PathUtils::AddPathsToMap(path, Action::DOWNLOAD)) {
+                REQUEST_HILOGE("Add Path acl failed, %{public}s", PathUtils::ShieldPath(path).c_str());
                 return E_FILE_IO;
             }
         }

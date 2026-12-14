@@ -562,6 +562,16 @@ void ConvertError(int32_t errorCode, ExceptionError &err)
         case E_TASK_INDEX_TOO_LARGE:
             generateError(E_TASK_NOT_FOUND, "Task index out of range.");
             break;
+        // Static why phrases only: never embed paths or other dynamic data
+        // (privacy red line), never renumber the code. E_FILE_IO covers both
+        // client ACL failures and service-side file open failures; keep the
+        // phrase truthful for every producer.
+        case E_FILE_IO:
+            generateError(E_FILE_IO, "Path authorization or file operation failed");
+            break;
+        case E_SERVICE_ERROR:
+            generateError(E_SERVICE_ERROR, "Request service unavailable or IPC failed");
+            break;
         default:
             generateError(static_cast<ExceptionErrorCode>(errorCode), "");
             break;
