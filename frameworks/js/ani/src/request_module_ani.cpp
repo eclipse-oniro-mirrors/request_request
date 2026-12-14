@@ -285,7 +285,8 @@ static ani_object Create([[maybe_unused]] ani_env *env, ani_object object, ani_o
         return nullobj;
     }
 
-    auto taskImpl = AniObjectUtils::Create(env, "@ohos.request.request", "agent", "TaskImpl");
+    auto taskImpl = AniObjectUtils::Create(env, "@ohos.request.request", "agent", "TaskImpl",
+        reinterpret_cast<ani_long>(task));
 
     NativePtrWrapper wrapper(env, taskImpl);
     wrapper.Wrap<AniTask>(task);

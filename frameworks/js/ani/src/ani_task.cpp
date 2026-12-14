@@ -109,6 +109,12 @@ void AniTask::ClearTaskMap(const std::string &key)
     }
 }
 
+AniTask::~AniTask()
+{
+    REQUEST_HILOGI("Enter AniTask::~AniTask, tid: %{public}s", tid_.c_str());
+    ClearTaskMap(tid_);
+}
+
 AniTask* AniTask::Create([[maybe_unused]] ani_env* env, Config config)
 {
     int32_t seq = RequestManager::GetInstance()->GetNextSeq();

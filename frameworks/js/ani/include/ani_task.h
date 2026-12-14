@@ -20,6 +20,7 @@
 #include "i_response_listener.h"
 #include "i_notify_data_listener.h"
 #include "listener_list.h"
+#include "memory.h"
 
 namespace OHOS::Request {
 
@@ -70,7 +71,7 @@ private:
     std::shared_ptr<Response> response_ = nullptr;
 };
 
-class AniTask {
+class AniTask : public OHOS::AniUtil::NativeObject {
 public:
     AniTask(const std::string &tid) : tid_(tid) {
     }
