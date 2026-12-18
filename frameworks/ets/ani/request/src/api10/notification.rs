@@ -42,7 +42,8 @@ fn ParseTitleText(title: &Option<String>, text: &Option<String>) -> Result<(), B
         if v.len() > MAX_TITLE_LENGTH {
             return Err(BusinessError::new(
                 ExceptionErrorCode::E_PARAMETER_CHECK as i32,
-                "wrong parameters".to_string(),
+                "Parameter error. The length of Param[0].notification.title must not exceed 1024."
+                    .to_string(),
             ));
         }
     }
@@ -50,7 +51,8 @@ fn ParseTitleText(title: &Option<String>, text: &Option<String>) -> Result<(), B
         if v.len() > MAX_TEXT_LENGTH {
             return Err(BusinessError::new(
                 ExceptionErrorCode::E_PARAMETER_CHECK as i32,
-                "wrong parameters".to_string(),
+                "Parameter error. The length of Param[0].notification.text must not exceed 3072."
+                    .to_string(),
             ));
         }
     }
@@ -73,7 +75,7 @@ fn ParseGid(gid: &str) -> Result<(), BusinessError> {
     if gid.is_empty() {
         return Err(BusinessError::new(
             ExceptionErrorCode::E_PARAMETER_CHECK as i32,
-            "wrong parameters".to_string(),
+            "Parameter error. Param[0] is required, cannot be null or undefined".to_string(),
         ));
     }
     Ok(())
@@ -92,7 +94,8 @@ pub fn check_group_config(env: &AniEnv, config: GroupConfig) -> Result<(), Busin
             error!("notification visibility must be 1 or 2 or 3");
             return Err(BusinessError::new(
                 ExceptionErrorCode::E_PARAMETER_CHECK as i32,
-                "notification visibility must be 1 or 2 or 3".to_string(),
+                "Parameter error. The value of Param[0].notification.visibility must be 1, 2, or 3."
+                    .to_string(),
             ));
         }
     }
@@ -127,7 +130,21 @@ pub fn create_group(env: &AniEnv, mut config: GroupConfig) -> Result<String, Bus
             info!("create_group: {:?}", info);
             info
         })
-        .map_err(|e| BusinessError::new_static(e, "Failed to create group"))
+        .map_err(|e| {
+            if e == ExceptionErrorCode::E_PERMISSION as i32 {
+                BusinessError::new_static(
+                    e,
+                    "Permission verification failed: Create the group, missing Permission: ohos.permission.DOWNLOAD_SESSION_MANAGER or ohos.permission.UPLOAD_SESSION_MANAGER",
+                )
+            } else if e == ExceptionErrorCode::E_PARAMETER_CHECK as i32 {
+                BusinessError::new_static(
+                    e,
+                    "Parameter error. The value of Param[0].notification.wantAgent is invalid.",
+                )
+            } else {
+                BusinessError::new_static(e, "Failed to create group")
+            }
+        })
 }
 
 /// Attaches a list of tasks to an existing task group.
@@ -141,7 +158,16 @@ pub fn attach_group(gid: String, tids: Vec<String>) -> Result<(), BusinessError>
     ParseGid(&gid)?;
     RequestClient::get_instance()
         .attach_group(gid, tids)
-        .map_err(|e| BusinessError::new_static(e, "Failed to attach group"))
+        .map_err(|e| {
+            if e == ExceptionErrorCode::E_PERMISSION as i32 {
+                BusinessError::new_static(
+                    e,
+                    "Permission verification failed: Attach the group, missing Permission: ohos.permission.DOWNLOAD_SESSION_MANAGER or ohos.permission.UPLOAD_SESSION_MANAGER",
+                )
+            } else {
+                BusinessError::new_static(e, "Failed to attach group")
+            }
+        })
 }
 
 /// Deletes an existing task group.
@@ -155,5 +181,14 @@ pub fn delete_group(gid: String) -> Result<(), BusinessError> {
     ParseGid(&gid)?;
     RequestClient::get_instance()
         .delete_group(gid)
-        .map_err(|e| BusinessError::new_static(e, "Failed to delete group"))
+        .map_err(|e| {
+            if e == ExceptionErrorCode::E_PERMISSION as i32 {
+                BusinessError::new_static(
+                    e,
+                    "Permission verification failed: Delete the group, missing Permission: ohos.permission.DOWNLOAD_SESSION_MANAGER or ohos.permission.UPLOAD_SESSION_MANAGER",
+                )
+            } else {
+                BusinessError::new_static(e, "Failed to delete group")
+            }
+        })
 }

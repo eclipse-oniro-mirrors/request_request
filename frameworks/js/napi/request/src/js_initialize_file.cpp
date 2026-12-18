@@ -105,7 +105,7 @@ bool JsInitialize::CheckUploadBodyFiles(const std::string &filePath, Config &con
         if (filePath.empty()) {
             REQUEST_HILOGE("internal to cache error");
             error.code = E_PARAMETER_CHECK;
-            error.errInfo = "Parameter verification failed, UploadBodyFiles error empty path";
+            error.errInfo = "Parameter error. Param[1].data contains a file with an empty path.";
             return false;
         }
         auto now = std::chrono::high_resolution_clock::now();
@@ -114,7 +114,7 @@ bool JsInitialize::CheckUploadBodyFiles(const std::string &filePath, Config &con
         if (!NapiUtils::IsPathValid(path)) {
             REQUEST_HILOGE("Upload IsPathValid error");
             error.code = E_PARAMETER_CHECK;
-            error.errInfo = "Parameter verification failed, UploadBodyFiles error fail path";
+            error.errInfo = "Parameter error. Param[1].data contains a file with an invalid path.";
             return false;
         }
         FILE *bodyFile = fopen(path.c_str(), "w+");
@@ -245,7 +245,8 @@ bool JsInitialize::CheckUserFileSpec(const std::shared_ptr<OHOS::AbilityRuntime:
 {
     if (config.mode != Mode::FOREGROUND) {
         error.code = E_PARAMETER_CHECK;
-        error.errInfo = "Parameter verification failed, user file can only for Mode::FOREGROUND";
+        error.errInfo = "Parameter error. Param[1].data contains a user file, which is only allowed in FOREGROUND "
+            "mode.";
         return false;
     }
     if (isUpload) {
@@ -294,7 +295,7 @@ bool JsInitialize::CheckUploadFiles(
     if (config.version == Version::API10 && sdkVersion >= uploadVersion
         && config.files.size() > MAX_UPLOAD_ON15_FILES) {
         error.code = E_PARAMETER_CHECK;
-        error.errInfo = "Parameter verification failed, upload by multipart file so many";
+        error.errInfo = "Parameter error. Param[1].data exceeds the maximum of 100 files.";
         return false;
     }
     // Handle user (fd-based) files, which are only allowed for
@@ -305,7 +306,8 @@ bool JsInitialize::CheckUploadFiles(
             file.isUserFile = true;
             if (config.version == Version::API9) {
                 error.code = E_PARAMETER_CHECK;
-                error.errInfo = "Parameter verification failed, user file can only for request.agent.";
+                error.errInfo = "Parameter error. Param[1].data contains a user file, which is only allowed for "
+                    "request.agent.";
                 return false;
             }
             if (!CheckUserFileSpec(context, config, file, error, true)) {
@@ -372,12 +374,12 @@ bool JsInitialize::CheckDownloadFile(
     if (IsUserFile(config.saveas)) {
         if (config.version == Version::API9) {
             error.code = E_PARAMETER_CHECK;
-            error.errInfo = "Parameter verification failed, user file can only for request.agent.";
+            error.errInfo = "Parameter error. Param[1].saveas must be used with overwrite enabled for user files.";
             return false;
         }
         if (!config.overwrite) {
             error.code = E_PARAMETER_CHECK;
-            error.errInfo = "Parameter verification failed, download to user file must support overrite.";
+            error.errInfo = "Parameter error. Param[1].saveas must be used with overwrite enabled for user files.";
             return false;
         }
         FileSpec file = { .uri = config.saveas, .isUserFile = true };
@@ -425,7 +427,7 @@ bool JsInitialize::CheckDownloadFilePath(
     pathVec.pop_back();
     if (!JsInitialize::CreateDirs(pathVec)) {
         REQUEST_HILOGE("CreateDirs Err");
-        errInfo = "Parameter verification failed, this is fail saveas path";
+        errInfo = "Parameter error. The value of Param[1].saveas is invalid.";
         return false;
     }
     config.saveas = path;

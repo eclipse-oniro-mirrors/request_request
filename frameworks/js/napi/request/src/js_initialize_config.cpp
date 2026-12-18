@@ -118,7 +118,8 @@ void JsInitialize::ParseGauge(napi_env env, napi_value jsConfig, Config &config)
 bool JsInitialize::ParseConfig(napi_env env, napi_value jsConfig, Config &config, std::string &errInfo)
 {
     if (NapiUtils::GetValueType(env, jsConfig) != napi_object) {
-        errInfo = "Incorrect parameter type, Wrong config type, expected object";
+        errInfo = "Parameter error. Param[1] type mismatch. Expected: object, Actual: "
+            + NapiUtils::NapiTypeToString(NapiUtils::GetValueType(env, jsConfig));
         return false;
     }
     if (config.version != Version::API10) {
@@ -205,18 +206,19 @@ bool JsInitialize::ParseNotification(napi_env env, napi_value jsConfig, Config &
         if (NapiUtils::GetValueType(env, NapiUtils::GetNamedProperty(env, notification, "title")) != napi_undefined) {
             config.notification.title = NapiUtils::Convert2String(env, notification, "title");
             if (config.notification.title->size() > NOTIFICATION_TITLE_MAXIMUM) {
-                errInfo = "Parameter verification failed, notification.title length exceeds the maximum limit";
+                errInfo = "Parameter error. The length of Param[1].notification.title must not exceed 1024.";
                 return false;
             }
         }
         if (NapiUtils::GetValueType(env, NapiUtils::GetNamedProperty(env, notification, "text")) != napi_undefined) {
             config.notification.text = NapiUtils::Convert2String(env, notification, "text");
             if (config.notification.text->size() > NOTIFICATION_TEXT_MAXIMUM) {
-                errInfo = "Parameter verification failed, notification.text length exceeds the maximum limit";
+                errInfo = "Parameter error. The length of Param[1].notification.text must not exceed 3072.";
                 return false;
             }
         }
         if (!ParseNotificationWantAgent(env, notification, config)) {
+            errInfo = "Parameter error. Param[1].notification.wantAgent type mismatch. Expected: WantAgent.";
             return false;
         }
         if (NapiUtils::GetValueType(env, NapiUtils::GetNamedProperty(env, notification, "disable"))
@@ -229,7 +231,7 @@ bool JsInitialize::ParseNotification(napi_env env, napi_value jsConfig, Config &
             if (config.notification.visibility == static_cast<uint32_t>(Visibility::NONE) ||
             (config.notification.visibility & static_cast<uint32_t>(Visibility::ANY)) !=
                 config.notification.visibility) {
-                errInfo = "Parameter verification failed, invalid visibility value";
+                errInfo = "Parameter error. The value of Param[1].notification.visibility is invalid.";
                 return false;
             }
         }
@@ -253,12 +255,13 @@ bool JsInitialize::ParseMinSpeed(napi_env env, napi_value jsConfig, Config &conf
         if (ty != napi_undefined) {
             if (ty != napi_number) {
                 REQUEST_HILOGE("GetNamedProperty err");
-                errInfo = "Incorrect parameter type, minSpeed.speed type is not of napi_number type";
+                errInfo = "Parameter error. Param[1].minSpeed.speed type mismatch. Expected: number, Actual: "
+                    + NapiUtils::NapiTypeToString(ty);
                 return false;
             }
             config.minSpeed.speed = NapiUtils::Convert2Int64(env, value);
             if (config.minSpeed.speed < 0) {
-                errInfo = "Parameter verification failed, minSpeed.speed must be greater than or equal to 0";
+                errInfo = "Parameter error. The value of Param[1].minSpeed.speed must be greater than or equal to 0.";
                 return false;
             }
         }
@@ -267,12 +270,14 @@ bool JsInitialize::ParseMinSpeed(napi_env env, napi_value jsConfig, Config &conf
         if (ty != napi_undefined) {
             if (ty != napi_number) {
                 REQUEST_HILOGE("GetNamedProperty err");
-                errInfo = "Incorrect parameter type, minSpeed.duration type is not of napi_number type";
+                errInfo = "Parameter error. Param[1].minSpeed.duration type mismatch. Expected: number, Actual: "
+                    + NapiUtils::NapiTypeToString(ty);
                 return false;
             }
             config.minSpeed.duration = NapiUtils::Convert2Int64(env, value);
             if (config.minSpeed.duration < 0) {
-                errInfo = "Parameter verification failed, minSpeed.duration must be greater than or equal to 0";
+                errInfo = "Parameter error. The value of Param[1].minSpeed.duration must be greater than or equal "
+                    "to 0.";
                 return false;
             }
         }
@@ -291,7 +296,7 @@ bool JsInitialize::ParseTimeout(napi_env env, napi_value jsConfig, Config &confi
             config.timeout.connectionTimeout =
                 static_cast<uint64_t>(NapiUtils::Convert2Int64(env, timeout, "connectionTimeout"));
             if (config.timeout.connectionTimeout < MIN_TIMEOUT) {
-                errInfo = "Parameter verification failed, the connectionTimeout is less than minimum";
+                errInfo = "Parameter error. The value of Param[1].timeout.connectionTimeout must be at least 1.";
                 return false;
             }
         }
@@ -300,7 +305,7 @@ bool JsInitialize::ParseTimeout(napi_env env, napi_value jsConfig, Config &confi
             config.timeout.totalTimeout =
                 static_cast<uint64_t>(NapiUtils::Convert2Int64(env, timeout, "totalTimeout"));
             if (config.timeout.totalTimeout < MIN_TIMEOUT || config.timeout.totalTimeout > MAX_TIMEOUT) {
-                errInfo = "Parameter verification failed, the totalTimeout exceeds the limit";
+                errInfo = "Parameter error. The value of Param[1].timeout.totalTimeout must be between 1 and 604800.";
                 return false;
             }
         }
@@ -346,7 +351,7 @@ bool JsInitialize::ParseToken(napi_env env, napi_value jsConfig, Config &config,
     }
     if (len < TOKEN_MIN_BYTES || len > TOKEN_MAX_BYTES) {
         memset_s(token, bufferLen, 0, bufferLen);
-        errInfo = "Parameter verification failed, the length of token should between 8 and 2048 bytes";
+        errInfo = "Parameter error. The length of Param[1].token must be between 8 and 2048 bytes.";
         delete[] token;
         return false;
     }
@@ -367,7 +372,7 @@ bool JsInitialize::ParseIndex(napi_env env, napi_value jsConfig, Config &config,
     }
     if (config.files.size() <= config.index) {
         REQUEST_HILOGE("files.size is %{public}zu, index is %{public}d", config.files.size(), config.index);
-        errInfo = "Parameter verification failed, config.index exceeds file list";
+        errInfo = "Parameter error. The value of Param[1].index exceeds the file list length.";
         return false;
     }
     return true;
@@ -378,19 +383,20 @@ bool JsInitialize::ParseAction(napi_env env, napi_value jsConfig, Action &action
 {
     if (!NapiUtils::HasNamedProperty(env, jsConfig, "action")) {
         REQUEST_HILOGE("ParseAction err");
-        errInfo = "Missing mandatory parameters, can not find property action";
+        errInfo = "Parameter error. Param[1].action is required, cannot be null or undefined";
         return false;
     }
     napi_value value = NapiUtils::GetNamedProperty(env, jsConfig, "action");
     if (NapiUtils::GetValueType(env, value) != napi_number) {
         REQUEST_HILOGE("GetNamedProperty err");
-        errInfo = "Incorrect parameter type, action type is not of napi_number type";
+        errInfo = "Parameter error. Param[1].action type mismatch. Expected: number, Actual: "
+            + NapiUtils::NapiTypeToString(NapiUtils::GetValueType(env, value));
         return false;
     }
     action = static_cast<Action>(NapiUtils::Convert2Uint32(env, value));
     if (action != Action::DOWNLOAD && action != Action::UPLOAD) {
         REQUEST_HILOGE("Must be UPLOAD or DOWNLOAD");
-        errInfo = "Parameter verification failed, action must be UPLOAD or DOWNLOAD";
+        errInfo = "Parameter error. The value of Param[1].action must be UPLOAD or DOWNLOAD.";
         return false;
     }
     return true;
@@ -409,12 +415,12 @@ bool JsInitialize::ParseSaveas(napi_env env, napi_value jsConfig, Config &config
     if (temp.empty() || temp == "./") {
         bool result = InterceptData("/", config.url, config.saveas);
         if (!result) {
-            errInfo = "Parameter verification failed, config.saveas parse error";
+            errInfo = "Parameter error. The value of Param[1].saveas is invalid.";
         }
         return result;
     }
     if (temp.size() == 0 || temp[temp.size() - 1] == '/') {
-        errInfo = "Parameter verification failed, config.saveas parse error";
+        errInfo = "Parameter error. The value of Param[1].saveas is invalid.";
         return false;
     }
     config.saveas = temp;
@@ -455,7 +461,7 @@ bool JsInitialize::ParseDescription(napi_env env, napi_value jsConfig, std::stri
 {
     description = NapiUtils::Convert2String(env, jsConfig, "description");
     if (description.size() > DESCRIPTION_MAXIMUM) {
-        errInfo = "Parameter verification failed, the length of config.description exceeds 1024";
+        errInfo = "Parameter error. The length of Param[1].description must not exceed 1024.";
         return false;
     }
     return true;
@@ -488,7 +494,7 @@ bool JsInitialize::ParseUrl(napi_env env, napi_value jsConfig, std::string &url,
     url = NapiUtils::Convert2String(env, jsConfig, "url");
     if (url.size() > URL_MAXIMUM) {
         REQUEST_HILOGE("The URL exceeds the maximum length of 8192");
-        errInfo = "Parameter verification failed, the length of url exceeds 8192";
+        errInfo = "Parameter error. The length of Param[1].url must not exceed 8192.";
         return false;
     }
     auto hostname = GetHostnameFromURL(url);
@@ -497,13 +503,13 @@ bool JsInitialize::ParseUrl(napi_env env, napi_value jsConfig, std::string &url,
     if (!cleartextPermitted) {
         if (!regex_match(url, std::regex("^https:\\/\\/.+"))) {
             REQUEST_HILOGE("ParseUrl error");
-            errInfo = "Parameter verification failed, clear text transmission to this url is not permitted";
+            errInfo = "Parameter error. Clear text transmission to Param[1].url is not permitted.";
             return false;
         }
     } else {
         if (!regex_match(url, std::regex("^http(s)?:\\/\\/.+"))) {
             REQUEST_HILOGE("ParseUrl error");
-            errInfo = "Parameter verification failed, the url should start with http(s)://";
+            errInfo = "Parameter error. Param[1].url must start with http(s)://.";
             return false;
         }
     }
@@ -520,12 +526,12 @@ bool JsInitialize::ParseCertsPath(
     std::string url = NapiUtils::Convert2String(env, jsConfig, "url");
     if (url.size() > URL_MAXIMUM) {
         REQUEST_HILOGE("The URL exceeds the maximum length of 8192");
-        errInfo = "Parameter verification failed, the length of url exceeds 8192";
+        errInfo = "Parameter error. The length of Param[1].url must not exceed 8192.";
         return false;
     }
     if (!regex_match(url, std::regex("^http(s)?:\\/\\/.+"))) {
         REQUEST_HILOGE("ParseUrl error");
-        errInfo = "Parameter verification failed, the url should start with http(s)://";
+        errInfo = "Parameter error. Param[1].url must start with http(s)://.";
         return false;
     }
 
@@ -567,7 +573,7 @@ bool JsInitialize::ParseTitle(napi_env env, napi_value jsConfig, Config &config,
 {
     config.title = NapiUtils::Convert2String(env, jsConfig, "title");
     if (config.version == Version::API10 && config.title.size() > TITLE_MAXIMUM) {
-        errInfo = "Parameter verification failed, the length of config title exceeds 256";
+        errInfo = "Parameter error. The length of Param[1].title must not exceed 256.";
         return false;
     }
     if (config.title.empty()) {
@@ -587,13 +593,13 @@ bool JsInitialize::ParseProxy(napi_env env, napi_value jsConfig, std::string &pr
 
     if (proxy.size() > PROXY_MAXIMUM) {
         REQUEST_HILOGE("The proxy exceeds the maximum length of 512");
-        errInfo = "Parameter verification failed, the length of config.proxy exceeds 512";
+        errInfo = "Parameter error. The length of Param[1].proxy must not exceed 512.";
         return false;
     }
 
     if (!regex_match(proxy, std::regex("^http:\\/\\/.+:\\d{1,5}$"))) {
         REQUEST_HILOGE("ParseProxy error");
-        errInfo = "Parameter verification failed, the format of proxy is http(s)://<address or domain>:port";
+        errInfo = "Parameter error. The format of Param[1].proxy must be http://<address or domain>:port.";
         return false;
     }
     return true;
@@ -653,7 +659,10 @@ bool JsInitialize::ParseData(napi_env env, napi_value jsConfig, Config &config, 
         config.data = NapiUtils::Convert2String(env, value);
     } else {
         REQUEST_HILOGE("data type is error");
-        errInfo = "Incorrect parameter type, the config.data parameter type is incorrect";
+        errInfo = "Parameter error. Param[1].data type mismatch. Expected: "
+            + (config.action == Action::UPLOAD ? std::string("array")
+                : std::string("string"))
+            + ", Actual: " + NapiUtils::NapiTypeToString(valueType);
         return false;
     }
     return true;
@@ -734,20 +743,20 @@ bool JsInitialize::Convert2FormItems(
         napi_get_element(env, jsValue, i, &jsVal);
         if (jsVal == nullptr) {
             REQUEST_HILOGE("Get element jsVal failed");
-            errInfo = "Missing mandatory parameters, Get element jsVal failed";
+            errInfo = "Parameter error. Param[1].data contains an invalid element.";
             napi_close_handle_scope(env, scope);
             return false;
         }
         if (!GetFormItems(env, jsVal, forms, files)) {
             REQUEST_HILOGE("Get formItems failed");
-            errInfo = "Missing mandatory parameters, Get formItems failed";
+            errInfo = "Parameter error. Param[1].data contains an invalid item.";
             napi_close_handle_scope(env, scope);
             return false;
         }
         napi_close_handle_scope(env, scope);
     }
     if (files.empty()) {
-        errInfo = "Missing mandatory parameters, files is empty";
+        errInfo = "Parameter error. Param[1].data must contain at least one file.";
         return false;
     }
     return true;
@@ -847,7 +856,6 @@ bool JsInitialize::ParseConfigV9(napi_env env, napi_value jsConfig, Config &conf
     config.action = NapiUtils::GetRequestAction(env, jsConfig);
     config.headers = ParseMap(env, jsConfig, "header");
     if (!ParseUrl(env, jsConfig, config.url, errInfo)) {
-        errInfo = "Parse url error";
         return false;
     }
     auto func = config.action == Action::UPLOAD ? ParseUploadConfig : ParseDownloadConfig;
@@ -866,19 +874,19 @@ bool JsInitialize::ParseUploadConfig(napi_env env, napi_value jsConfig, Config &
     ParseMethod(env, jsConfig, config);
     napi_value jsFiles = NapiUtils::GetNamedProperty(env, jsConfig, PARAM_KEY_FILES);
     if (jsFiles == nullptr) {
-        errInfo = "Parse config files error";
+        errInfo = "Parameter error. Param[0].files is required.";
         return false;
     }
 
     config.files = NapiUtils::Convert2FileVector(env, jsFiles, "API8");
     if (config.files.empty()) {
-        errInfo = "Parameter verification failed, Parse config files error";
+        errInfo = "Parameter error. Param[0].files must contain at least one valid file.";
         return false;
     }
 
     napi_value jsData = NapiUtils::GetNamedProperty(env, jsConfig, PARAM_KEY_DATA);
     if (jsData == nullptr) {
-        errInfo = "Parameter verification failed, Parse config data error";
+        errInfo = "Parameter error. Param[0].data is invalid.";
         return false;
     }
     config.forms = NapiUtils::Convert2RequestDataVector(env, jsData);

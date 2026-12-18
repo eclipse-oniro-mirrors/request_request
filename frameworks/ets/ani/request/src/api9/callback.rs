@@ -228,7 +228,7 @@ pub fn on_event(
         _ => {
             return Err(BusinessError::new(
                 401,
-                "Parameter verification failed, event parse error".to_string(),
+                "Parameter error. Param[1] must be a supported event type.".to_string(),
             ))
         }
     };
@@ -384,7 +384,7 @@ pub fn off_event(
         _ => {
             return Err(BusinessError::new(
                 401,
-                "Parameter verification failed, event parse error".to_string(),
+                "Parameter error. Param[1] must be a supported event type.".to_string(),
             ))
         }
     };
@@ -491,7 +491,7 @@ pub fn off_events(env: &AniEnv, this: DownloadTask, event: String) -> Result<(),
         _ => {
             return Err(BusinessError::new(
                 401,
-                "Parameter verification failed, event parse error".to_string(),
+                "Parameter error. Param[1] must be a supported event type.".to_string(),
             ))
         }
     };
@@ -587,7 +587,7 @@ pub fn on_event_uploadtask(
         _ => {
             return Err(BusinessError::new(
                 401,
-                "Parameter verification failed, event parse error".to_string(),
+                "Parameter error. Param[1] must be a supported event type.".to_string(),
             ))
         }
     };
@@ -645,7 +645,7 @@ pub fn off_event_uploadtask(
             _ => {
                 return Err(BusinessError::new(
                     401,
-                    "Parameter verification failed, event parse error".to_string(),
+                    "Parameter error. Param[1] must be a supported event type.".to_string(),
                 ))
             }
         }

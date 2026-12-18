@@ -103,13 +103,14 @@ pub fn download(url: String, options: CacheDownloadOptions) -> Result<(), Busine
     if !has_internet_permission() {
         return Err(BusinessError::new(
             201,
-            "internet permission denied".to_string(),
+            "Permission verification failed: Download the resource, missing Permission: ohos.permission.INTERNET"
+                .to_string(),
         ));
     }
     if url.len() > MAX_URL_LENGTH {
         return Err(BusinessError::new(
             401,
-            "url exceeds the maximum length".to_string(),
+            "Parameter error. The length of Param[0] must not exceed 8192.".to_string(),
         ));
     }
     let mut request = DownloadRequest::new(&url);
@@ -143,7 +144,8 @@ pub fn download(url: String, options: CacheDownloadOptions) -> Result<(), Busine
             if max_retry_count < MIN_RETRY_COUNT || max_retry_count > MAX_RETRY_COUNT {
                 return Err(BusinessError::new(
                     401,
-                    "maxRetryCount out of range".to_string(),
+                    "Parameter error. The value of Param[1].retry.maxRetryCount must be between 0 and 10."
+                        .to_string(),
                 ));
             }
             request.max_retry(max_retry_count as usize);
@@ -157,7 +159,8 @@ pub fn download(url: String, options: CacheDownloadOptions) -> Result<(), Busine
             {
                 return Err(BusinessError::new(
                     401,
-                    "networkCheckTimeout out of range".to_string(),
+                    "Parameter error. The value of Param[1].timeout.networkCheckTimeout must be between 0 and 20."
+                        .to_string(),
                 ));
             }
             request.network_check_timeout(network_check_timeout as u32);
@@ -168,7 +171,8 @@ pub fn download(url: String, options: CacheDownloadOptions) -> Result<(), Busine
             {
                 return Err(BusinessError::new(
                     401,
-                    "httpTotalTimeout out of range".to_string(),
+                    "Parameter error. The value of Param[1].timeout.httpTotalTimeout must be between 1 and 4294967."
+                        .to_string(),
                 ));
             }
             request.http_total_timeout(http_total_timeout as u32);
@@ -211,7 +215,7 @@ pub fn cancel(url: String) -> Result<(), BusinessError> {
     if (url.len() > MAX_URL_LENGTH as usize) {
         return Err(BusinessError::new(
             401,
-            "url exceeds the maximum length".to_string(),
+            "Parameter error. The length of Param[0] must not exceed 8192.".to_string(),
         ));
     }
     CacheDownloadService::get_instance().cancel(&url);
@@ -245,7 +249,7 @@ pub fn set_memory_cache_size(size: i64) -> Result<(), BusinessError> {
     if (size > MAX_MEM_SIZE) {
         return Err(BusinessError::new(
             401,
-            "memory cache size exceeds the maximum value".to_string(),
+            "Parameter error. The value of Param[0] must not exceed 1073741824.".to_string(),
         ));
     }
     // Convert signed i64 to unsigned u64 for cache size
@@ -280,7 +284,7 @@ pub fn set_file_cache_size(size: i64) -> Result<(), BusinessError> {
     if (size > MAX_FILE_SIZE) {
         return Err(BusinessError::new(
             401,
-            "file cache size exceeds the maximum value".to_string(),
+            "Parameter error. The value of Param[0] must not exceed 4294967296.".to_string(),
         ));
     }
     // Convert signed i64 to unsigned u64 for cache size
@@ -303,13 +307,15 @@ pub fn get_download_info(url: String) -> Result<Option<DownloadInfo>, BusinessEr
     if !has_get_network_info_permission() {
         return Err(BusinessError::new(
             201,
-            "GET_NETWORK_INFO permission denied".to_string(),
+            "Permission verification failed: Get the download info, missing Permission: \
+             ohos.permission.GET_NETWORK_INFO"
+                .to_string(),
         ));
     }
     if (url.len() > MAX_URL_LENGTH as usize) {
         return Err(BusinessError::new(
             401,
-            "url exceeds the maximum length".to_string(),
+            "Parameter error. The length of Param[0] must not exceed 8192.".to_string(),
         ));
     }
     let info = CacheDownloadService::get_instance()
@@ -333,13 +339,13 @@ pub fn set_download_info_list_size(size: i64) -> Result<(), BusinessError> {
     if (size > MAX_INFO_LIST_SIZE as i64) {
         return Err(BusinessError::new(
             401,
-            "info list size exceeds the maximum value".to_string(),
+            "Parameter error. The value of Param[0] must not exceed 8192.".to_string(),
         ));
     }
     if (size < 0) {
         return Err(BusinessError::new(
             401,
-            "info list size is negative".to_string(),
+            "Parameter error. The value of Param[0] must not be negative.".to_string(),
         ));
     }
     CacheDownloadService::get_instance().set_info_list_size(size as u16);
@@ -448,12 +454,15 @@ pub fn off_download_error(
 fn check_url_length(url: &str) -> Result<(), BusinessError> {
     let url_len = url.len();
     if url_len == 0 {
-        return Err(BusinessError::new(401, "url is empty".to_string()));
+        return Err(BusinessError::new(
+            401,
+            "Parameter error. Param[0] is required, cannot be null or undefined".to_string(),
+        ));
     }
     if url_len > MAX_URL_LENGTH {
         return Err(BusinessError::new(
             401,
-            "url exceeds the maximum length".to_string(),
+            "Parameter error. The length of Param[0] must not exceed 8192.".to_string(),
         ));
     }
     Ok(())
@@ -481,7 +490,7 @@ pub fn set_global_retry_options(
                 if v < MIN_RETRY_COUNT || v > MAX_RETRY_COUNT {
                     return Err(BusinessError::new(
                         401,
-                        "maxRetryCount out of range".to_string(),
+                        "Parameter error. The value of Param[0].maxRetryCount must be between 0 and 10.".to_string(),
                     ));
                 }
                 v
@@ -515,7 +524,8 @@ pub fn set_global_timeout_options(
                 if v < MIN_NETWORK_CHECK_TIMEOUT || v > MAX_NETWORK_CHECK_TIMEOUT {
                     return Err(BusinessError::new(
                         401,
-                        "networkCheckTimeout out of range".to_string(),
+                        "Parameter error. The value of Param[0].networkCheckTimeout must be between 0 and 20."
+                            .to_string(),
                     ));
                 }
                 v
@@ -530,7 +540,8 @@ pub fn set_global_timeout_options(
                 if v < MIN_HTTP_TOTAL_TIMEOUT || v > MAX_HTTP_TOTAL_TIMEOUT {
                     return Err(BusinessError::new(
                         401,
-                        "httpTotalTimeout out of range".to_string(),
+                        "Parameter error. The value of Param[0].httpTotalTimeout must be between 1 and 4294967."
+                            .to_string(),
                     ));
                 }
                 v

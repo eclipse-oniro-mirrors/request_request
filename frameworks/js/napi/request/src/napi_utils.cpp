@@ -39,8 +39,9 @@ static constexpr int64_t JS_NUMBER_MAX_VALUE = (1LL << 53) - 1;
 static constexpr const char *NOT_SYSTEM_APP = "permission verification failed, application which is not a system "
                                               "application uses system API";
 
-// Preset message text per JS-visible error code, prepended by
-// CreateBusinessError to the caller-supplied message.
+// Preset message text per JS-visible error code, used by CreateBusinessError
+// as the message prefix (non-201/401 codes) or the fallback when the
+// caller-supplied message is empty (201/401 codes).
 static const std::map<ExceptionErrorCode, std::string> ErrorCodeToMsg{ { E_OK, E_OK_INFO },
     { E_PERMISSION, E_PERMISSION_INFO }, { E_PARAMETER_CHECK, E_PARAMETER_CHECK_INFO },
     { E_UNSUPPORTED, E_UNSUPPORTED_INFO }, { E_FILE_IO, E_FILE_IO_INFO }, { E_FILE_PATH, E_FILE_PATH_INFO },
@@ -572,10 +573,42 @@ void ConvertError(int32_t errorCode, ExceptionError &err)
         case E_SERVICE_ERROR:
             generateError(E_SERVICE_ERROR, "Request service unavailable or IPC failed");
             break;
+        case E_PERMISSION:
+            generateError(E_PERMISSION, "Permission verification failed.");
+            break;
+        case E_PARAMETER_CHECK:
+            generateError(E_PARAMETER_CHECK, "Parameter error.");
+            break;
         default:
             generateError(static_cast<ExceptionErrorCode>(errorCode), "");
             break;
     }
+}
+
+// Scope gate for the prettier-errmsg rollout (issues/1899, MR !1961):
+// only the 201 (permission) and 401 (parameter) branches deliver the
+// caller-supplied why phrase verbatim; every other error code keeps the
+// legacy "preset + three spaces + why" concatenation so existing
+// message-text consumers (e.g. XTS assertions on the preset prefix) are
+// unaffected. Exposed for unit testing (napi_utils_test.cpp).
+bool DeliversErrInfoVerbatim(ExceptionErrorCode errorCode)
+{
+    return errorCode == E_PERMISSION || errorCode == E_PARAMETER_CHECK;
+}
+
+// Message-shape policy shared by CreateBusinessError and unit tests:
+// returns the JS-visible message for the given code and why phrase.
+std::string BuildBusinessErrorMessage(ExceptionErrorCode errorCode, const std::string &errorMessage)
+{
+    auto iter = ErrorCodeToMsg.find(errorCode);
+    std::string preset = iter != ErrorCodeToMsg.end() ? iter->second : "";
+    if (errorMessage.empty()) {
+        return preset;
+    }
+    if (DeliversErrInfoVerbatim(errorCode)) {
+        return errorMessage;
+    }
+    return preset + "   " + errorMessage;
 }
 
 napi_value CreateBusinessError(
@@ -583,8 +616,7 @@ napi_value CreateBusinessError(
 {
     napi_value error = nullptr;
     napi_value msg = nullptr;
-    auto iter = ErrorCodeToMsg.find(errorCode);
-    std::string strMsg = (iter != ErrorCodeToMsg.end() ? iter->second : "") + "   " + errorMessage;
+    std::string strMsg = BuildBusinessErrorMessage(errorCode, errorMessage);
     REQUEST_NAPI_CALL(env, napi_create_string_utf8(env, strMsg.c_str(), strMsg.length(), &msg),
         "napi_create_string_utf8 failed");
     REQUEST_NAPI_CALL(env, napi_create_error(env, nullptr, msg, &error), "napi_create_error failed");
@@ -607,6 +639,27 @@ napi_valuetype GetValueType(napi_env env, napi_value value)
     napi_valuetype valueType = napi_undefined;
     REQUEST_NAPI_CALL_RETURN(env, napi_typeof(env, value, &valueType), "napi_typeof failed", napi_undefined);
     return valueType;
+}
+
+// Human-readable name of a napi_valuetype, used for the "Actual: ..." part
+// of parameter-error messages. Table-driven: unknown values (or a lookup
+// miss) yield "unknown".
+std::string NapiTypeToString(napi_valuetype type)
+{
+    static const std::map<napi_valuetype, std::string> typeNames = {
+        { napi_undefined, "undefined" },
+        { napi_null, "null" },
+        { napi_boolean, "boolean" },
+        { napi_number, "number" },
+        { napi_string, "string" },
+        { napi_symbol, "symbol" },
+        { napi_object, "object" },
+        { napi_function, "function" },
+        { napi_external, "external" },
+        { napi_bigint, "bigint" },
+    };
+    auto it = typeNames.find(type);
+    return it != typeNames.end() ? it->second : "unknown";
 }
 
 bool HasNamedProperty(napi_env env, napi_value object, const std::string &propertyName)

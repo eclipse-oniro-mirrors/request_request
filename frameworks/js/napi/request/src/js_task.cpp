@@ -616,7 +616,8 @@ ExceptionError JsTask::ParseGetTask(napi_env env, size_t argc, napi_value *argv,
     if (argc < 2) {
         REQUEST_HILOGE("Wrong number of arguments");
         err.code = E_PARAMETER_CHECK;
-        err.errInfo = "Missing mandatory parameters, need at least two params, context and id";
+        err.errInfo =
+            "Parameter error. Incorrect parameter count. Expected: 2, Actual: " + std::to_string(argc);
         return err;
     }
     std::shared_ptr<OHOS::AbilityRuntime::Context> runtimeContext = nullptr;
@@ -628,14 +629,15 @@ ExceptionError JsTask::ParseGetTask(napi_env env, size_t argc, napi_value *argv,
     if (NapiUtils::GetValueType(env, argv[1]) != napi_string) {
         REQUEST_HILOGE("The parameter: tid is not of string type");
         err.code = E_PARAMETER_CHECK;
-        err.errInfo = "Incorrect parameter type, tid is not of string type";
+        err.errInfo = "Parameter error. Param[1] type mismatch. Expected: string, Actual: "
+            + NapiUtils::NapiTypeToString(NapiUtils::GetValueType(env, argv[1]));
         return err;
     }
     std::string tid = NapiUtils::Convert2String(env, argv[1]);
     if (tid.empty()) {
         REQUEST_HILOGE("tid is empty");
         err.code = E_PARAMETER_CHECK;
-        err.errInfo = "Parameter verification failed, tid is empty";
+        err.errInfo = "Parameter error. Param[1] is required, cannot be null or undefined";
         return err;
     }
     // tid length <= 32
@@ -647,17 +649,18 @@ ExceptionError JsTask::ParseGetTask(napi_env env, size_t argc, napi_value *argv,
     }
     context->tid = tid;
     // handle 3rd param TOKEN
-    if (argc == 3) {
-        if (NapiUtils::GetValueType(env, argv[2]) != napi_string) { // argv[2] is the 3rd param
+    if (argc == NapiUtils::THE_ARG) {
+        if (NapiUtils::GetValueType(env, argv[NapiUtils::THIRD_ARGV]) != napi_string) {
             REQUEST_HILOGE("The parameter: token is not of string type");
             err.code = E_PARAMETER_CHECK;
-            err.errInfo = "Incorrect parameter type, token is not of string type";
+            err.errInfo = "Parameter error. Param[2] type mismatch. Expected: string, Actual: "
+                + NapiUtils::NapiTypeToString(NapiUtils::GetValueType(env, argv[NapiUtils::THIRD_ARGV]));
             return err;
         }
         uint32_t bufferLen = TOKEN_MAX_BYTES + 2;
         std::unique_ptr<char[]> token = std::make_unique<char[]>(bufferLen);
         size_t len = 0;
-        napi_status status = napi_get_value_string_utf8(env, argv[2], token.get(), bufferLen, &len);
+        napi_status status = napi_get_value_string_utf8(env, argv[NapiUtils::THIRD_ARGV], token.get(), bufferLen, &len);
         if (status != napi_ok) {
             REQUEST_HILOGE("napi get value string utf8 failed");
             memset_s(token.get(), bufferLen, 0, bufferLen);
@@ -668,7 +671,7 @@ ExceptionError JsTask::ParseGetTask(napi_env env, size_t argc, napi_value *argv,
         if (len < TOKEN_MIN_BYTES || len > TOKEN_MAX_BYTES) {
             memset_s(token.get(), bufferLen, 0, bufferLen);
             err.code = E_PARAMETER_CHECK;
-            err.errInfo = "Parameter verification failed, the length of token should between 8 and 2048 bytes";
+            err.errInfo = "Parameter error. The length of Param[2] must be between 8 and 2048 bytes.";
             return err;
         }
         context->token = std::string(token.get(), len);
@@ -725,19 +728,20 @@ ExceptionError JsTask::ParseTid(napi_env env, size_t argc, napi_value *argv, std
     if (argc < 1) {
         REQUEST_HILOGE("Wrong number of arguments");
         err.code = E_PARAMETER_CHECK;
-        err.errInfo = "Missing mandatory parameters, missing tid";
+        err.errInfo = "Parameter error. Incorrect parameter count. Expected: 1, Actual: " + std::to_string(argc);
         return err;
     }
     if (NapiUtils::GetValueType(env, argv[0]) != napi_string) {
         REQUEST_HILOGE("The first parameter is not of string type");
         err.code = E_PARAMETER_CHECK;
-        err.errInfo = "Incorrect parameter type, tid is not of string type";
+        err.errInfo = "Parameter error. Param[0] type mismatch. Expected: string, Actual: "
+            + NapiUtils::NapiTypeToString(NapiUtils::GetValueType(env, argv[0]));
         return err;
     }
     tid = NapiUtils::Convert2String(env, argv[0]);
     if (tid.empty()) {
         err.code = E_PARAMETER_CHECK;
-        err.errInfo = "Parameter verification failed, tid is empty";
+        err.errInfo = "Parameter error. Param[0] is required, cannot be null or undefined";
         return err;
     }
     return err;
@@ -819,20 +823,29 @@ bool JsTask::ParseTouchCheck(const napi_env env, const size_t argc, const napi_v
     if (argc < 2) {
         REQUEST_HILOGE("Wrong number of arguments");
         err.code = E_PARAMETER_CHECK;
-        err.errInfo = "Missing mandatory parameters, need at least two params, id and token";
+        err.errInfo =
+            "Parameter error. Incorrect parameter count. Expected: 2, Actual: " + std::to_string(argc);
         return false;
     }
-    if (NapiUtils::GetValueType(env, argv[0]) != napi_string || NapiUtils::GetValueType(env, argv[1]) != napi_string) {
+    if (NapiUtils::GetValueType(env, argv[0]) != napi_string) {
         REQUEST_HILOGE("The parameter: tid is not of string type");
         err.code = E_PARAMETER_CHECK;
-        err.errInfo = "Incorrect parameter type, tid is not of string type";
+        err.errInfo = "Parameter error. Param[0] type mismatch. Expected: string, Actual: "
+            + NapiUtils::NapiTypeToString(NapiUtils::GetValueType(env, argv[0]));
+        return false;
+    }
+    if (NapiUtils::GetValueType(env, argv[1]) != napi_string) {
+        REQUEST_HILOGE("The parameter: token is not of string type");
+        err.code = E_PARAMETER_CHECK;
+        err.errInfo = "Parameter error. Param[1] type mismatch. Expected: string, Actual: "
+            + NapiUtils::NapiTypeToString(NapiUtils::GetValueType(env, argv[1]));
         return false;
     }
     context->tid = NapiUtils::Convert2String(env, argv[0]);
     if (context->tid.empty()) {
         REQUEST_HILOGE("tid is empty");
         err.code = E_PARAMETER_CHECK;
-        err.errInfo = "Parameter verification failed, tid is empty";
+        err.errInfo = "Parameter error. Param[0] is required, cannot be null or undefined";
         return false;
     }
     // tid length <= 32
@@ -874,7 +887,7 @@ ExceptionError JsTask::ParseTouch(napi_env env, size_t argc, napi_value *argv, s
         memset_s(token, bufferLen, 0, bufferLen);
         delete[] token;
         err.code = E_PARAMETER_CHECK;
-        err.errInfo = "Parameter verification failed, the length of token should between 8 and 2048 bytes";
+        err.errInfo = "Parameter error. The length of Param[1] must be between 8 and 2048 bytes.";
         return err;
     }
     context->token = std::string(token, len);
@@ -904,7 +917,8 @@ ExceptionError JsTask::ParseSearch(napi_env env, size_t argc, napi_value *argv, 
     if (valueType != napi_object) {
         REQUEST_HILOGE("The parameter: filter is not of object type");
         err.code = E_PARAMETER_CHECK;
-        err.errInfo = "Incorrect parameter type, filter is not of object type";
+        err.errInfo = "Parameter error. Param[0] type mismatch. Expected: object, Actual: "
+            + NapiUtils::NapiTypeToString(valueType);
         return err;
     }
     filter.bundle = ParseBundle(env, argv[0]);
@@ -913,7 +927,7 @@ ExceptionError JsTask::ParseSearch(napi_env env, size_t argc, napi_value *argv, 
     if (filter.before < filter.after) {
         REQUEST_HILOGE("before is small than after");
         err.code = E_PARAMETER_CHECK;
-        err.errInfo = "Parameter verification failed, filter before is small than after";
+        err.errInfo = "Parameter error. The value of Param[0].before must not be earlier than Param[0].after.";
         return err;
     }
     filter.state = ParseState(env, argv[0]);

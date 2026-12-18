@@ -186,7 +186,7 @@ pub fn on_event(
         _ => {
             return Err(BusinessError::new(
                 401,
-                "Parameter verification failed, event parse error".to_string(),
+                "Parameter error. Param[1] must be a supported event type.".to_string(),
             ))
         }
     };
@@ -265,7 +265,7 @@ pub fn on_response_event(
         _ => {
             return Err(BusinessError::new(
                 401,
-                "Parameter verification failed, event parse error".to_string(),
+                "Parameter error. Param[1] must be a supported event type.".to_string(),
             ))
         }
     };
@@ -310,7 +310,7 @@ pub fn on_fault_event(
         _ => {
             return Err(BusinessError::new(
                 401,
-                "Parameter verification failed, event parse error".to_string(),
+                "Parameter error. Param[1] must be a supported event type.".to_string(),
             ))
         }
     };
@@ -362,7 +362,7 @@ pub fn on_wait_event(
         _ => {
             return Err(BusinessError::new(
                 401,
-                "Parameter verification failed, event parse error".to_string(),
+                "Parameter error. Param[1] must be a supported event type.".to_string(),
             ))
         }
     };
@@ -421,7 +421,7 @@ pub fn off_event(
         _ => {
             return Err(BusinessError::new(
                 401,
-                "Parameter verification failed, event parse error".to_string(),
+                "Parameter error. Param[1] must be a supported event type.".to_string(),
             ))
         }
     };
@@ -451,7 +451,7 @@ pub fn off_response_event(
         _ => {
             return Err(BusinessError::new(
                 401,
-                "Parameter verification failed, event parse error".to_string(),
+                "Parameter error. Param[1] must be a supported event type.".to_string(),
             ))
         }
     };
@@ -481,7 +481,7 @@ pub fn off_fault_event(
         _ => {
             return Err(BusinessError::new(
                 401,
-                "Parameter verification failed, event parse error".to_string(),
+                "Parameter error. Param[1] must be a supported event type.".to_string(),
             ))
         }
     };
@@ -511,7 +511,7 @@ pub fn off_wait_event(
         _ => {
             return Err(BusinessError::new(
                 401,
-                "Parameter verification failed, event parse error".to_string(),
+                "Parameter error. Param[1] must be a supported event type.".to_string(),
             ))
         }
     };
@@ -581,7 +581,7 @@ pub fn off_events(
         _ => {
             return Err(BusinessError::new(
                 401,
-                "Parameter verification failed, event parse error".to_string(),
+                "Parameter error. Param[1] must be a supported event type.".to_string(),
             ))
         }
     };

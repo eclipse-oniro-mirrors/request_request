@@ -27,12 +27,12 @@ using namespace OHOS::Request;
 using namespace OHOS::Request::NapiUtils;
 
 namespace {
-// Separators copied from CreateBusinessError (napi_utils.cpp): preset text +
-// three spaces + why suffix.
+// Separators and preset texts copied from CreateBusinessError (napi_utils.cpp):
+// non-201/401 codes keep the "preset + three spaces + why" concatenation
+// (compat contract), while E_PERMISSION/E_PARAMETER_CHECK deliver the why
+// phrase verbatim (scope gate, MR !1961).
 constexpr const char *MSG_SEPARATOR = "   ";
 
-// Expected full JS-visible message for each enhanced code: preset text kept
-// verbatim (compat contract) + a static why phrase carrying no dynamic data.
 struct ErrMsgExpect {
     ExceptionErrorCode code;
     const char *msg;
@@ -125,14 +125,14 @@ HWTEST_F(NapiUtilsErrorTest, ConvertErrorEnhancedCodes001, TestSize.Level1)
  */
 HWTEST_F(NapiUtilsErrorTest, ConvertErrorEnhancedExactPhrase001, TestSize.Level1)
 {
-    // E_FILE_IO
+    // E_FILE_IO: non-201/401 code, message keeps preset + separator + why
     ExceptionError fileIoErr;
     ConvertError(static_cast<int32_t>(E_FILE_IO), fileIoErr);
     EXPECT_EQ(fileIoErr.code, E_FILE_IO);
     std::string fileIoFull = std::string(E_FILE_IO_INFO) + MSG_SEPARATOR + fileIoErr.errInfo;
     EXPECT_EQ(fileIoFull, G_ENHANCED_EXPECTS[0].msg);
 
-    // E_SERVICE_ERROR
+    // E_SERVICE_ERROR: non-201/401 code, same shape
     ExceptionError serviceErr;
     ConvertError(static_cast<int32_t>(E_SERVICE_ERROR), serviceErr);
     EXPECT_EQ(serviceErr.code, E_SERVICE_ERROR);
@@ -142,25 +142,35 @@ HWTEST_F(NapiUtilsErrorTest, ConvertErrorEnhancedExactPhrase001, TestSize.Level1
 
 /**
  * @tc.name: ConvertErrorOtherCodesNotLeaked001
- * @tc.desc: Non-enhanced codes keep the default empty errInfo, so their
- *           message shape is unchanged (compat guard)
+ * @tc.desc: E_PERMISSION/E_PARAMETER_CHECK carry the standardized phrases;
+ *           other non-enhanced codes keep the default empty errInfo
  * @tc.precon: NA
  * @tc.step: 1. Call ConvertError with E_PERMISSION, E_PARAMETER_CHECK,
  *           E_TASK_NOT_FOUND and an unknown code
- * @tc.expect: code passes through unchanged; errInfo stays empty
+ * @tc.expect: code passes through unchanged; E_PERMISSION yields the
+ *             permission phrase, E_PARAMETER_CHECK the parameter phrase,
+ *             others stay empty
  * @tc.type: FUNC
  * @tc.require: issues#1899
  * @tc.level: Level 1
  */
 HWTEST_F(NapiUtilsErrorTest, ConvertErrorOtherCodesNotLeaked001, TestSize.Level1)
 {
-    const int32_t codes[] = { E_PERMISSION, E_PARAMETER_CHECK, E_TASK_NOT_FOUND, 0x7FFFFFF0 };
+    const int32_t codes[] = { E_TASK_NOT_FOUND, 0x7FFFFFF0 };
     for (int32_t code : codes) {
         ExceptionError err;
         ConvertError(code, err);
         EXPECT_EQ(err.code, static_cast<ExceptionErrorCode>(code));
         EXPECT_TRUE(err.errInfo.empty()) << "unexpected why phrase for code " << code;
     }
+    ExceptionError permErr;
+    ConvertError(E_PERMISSION, permErr);
+    EXPECT_EQ(permErr.code, E_PERMISSION);
+    EXPECT_EQ(permErr.errInfo, std::string("Permission verification failed."));
+    ExceptionError paramErr;
+    ConvertError(E_PARAMETER_CHECK, paramErr);
+    EXPECT_EQ(paramErr.code, E_PARAMETER_CHECK);
+    EXPECT_EQ(paramErr.errInfo, std::string("Parameter error."));
 }
 
 /**
@@ -221,4 +231,39 @@ HWTEST_F(NapiUtilsErrorTest, ConvertErrorRemapBranchesUntouched001, TestSize.Lev
         EXPECT_EQ(err.code, expect.out);
         EXPECT_EQ(err.errInfo, std::string(expect.info));
     }
+}
+
+/**
+ * @tc.name: CreateBusinessErrorScopeGate001
+ * @tc.desc: The verbatim-errInfo delivery is gated to E_PERMISSION (201) and
+ *           E_PARAMETER_CHECK (401); every other error code keeps the legacy
+ *           "preset + three spaces + why" message shape (XTS compat guard)
+ * @tc.precon: NA
+ * @tc.step: 1. Call BuildBusinessErrorMessage with a non-empty why phrase for
+ *           E_PERMISSION, E_PARAMETER_CHECK, E_FILE_PATH, E_FILE_IO
+ *           2. Also call it with an empty why phrase for the same codes
+ * @tc.expect: 201/401 messages equal the why phrase verbatim (empty why falls
+ *             back to the preset); E_FILE_PATH/E_FILE_IO messages equal
+ *             preset + separator + why
+ * @tc.type: FUNC
+ * @tc.require: issues#1899
+ * @tc.level: Level 1
+ */
+HWTEST_F(NapiUtilsErrorTest, CreateBusinessErrorScopeGate001, TestSize.Level1)
+{
+    const std::string why = "Path not File: No error information";
+    const std::string filePathFull = std::string(E_FILE_PATH_INFO) + MSG_SEPARATOR + why;
+    // E_FILE_PATH (13400002): legacy concatenation restored — this is the
+    // exact message shape XTS SUB_REQUEST_UPLOAD_SUPPLEMENTAL_0700/0800
+    // asserts on ("File path not supported or invalid" prefix).
+    EXPECT_EQ(BuildBusinessErrorMessage(E_FILE_PATH, why), filePathFull);
+    EXPECT_EQ(BuildBusinessErrorMessage(E_FILE_IO, why),
+        std::string(E_FILE_IO_INFO) + MSG_SEPARATOR + why);
+    // 201/401: verbatim delivery.
+    EXPECT_EQ(BuildBusinessErrorMessage(E_PERMISSION, why), why);
+    EXPECT_EQ(BuildBusinessErrorMessage(E_PARAMETER_CHECK, why), why);
+    // Empty why falls back to the preset for every code.
+    EXPECT_EQ(BuildBusinessErrorMessage(E_FILE_PATH, ""), std::string(E_FILE_PATH_INFO));
+    EXPECT_EQ(BuildBusinessErrorMessage(E_PARAMETER_CHECK, ""), std::string(E_PARAMETER_CHECK_INFO));
+    EXPECT_EQ(BuildBusinessErrorMessage(E_PERMISSION, ""), std::string(E_PERMISSION_INFO));
 }
