@@ -13,12 +13,13 @@
 
 use std::sync::atomic::{AtomicBool, AtomicU32, AtomicUsize, Ordering};
 use std::sync::Arc;
+use std::time::Duration;
 
 use super::*;
 use crate::error::HttpClientError;
 use crate::info::DownloadInfo;
 use crate::wrapper::ffi::NewHttpClientRequest;
-use request_utils::test::server::{mock_server, HTTP_OK};
+use request_utils::test::server::{mock_server, mock_server_throttled, HTTP_OK};
 use std::sync::LazyLock;
 
 // Local mock-server URLs (127.0.0.1, OS-assigned port): the historical
@@ -29,12 +30,23 @@ use std::sync::LazyLock;
 static TEST_URL: LazyLock<String> = LazyLock::new(|| mock_server(HTTP_OK, vec![b'B'; 318465]));
 static LOCAL_URL: &str = "https://127.0.0.1";
 // 50 MiB: the historical bdstatic video was slow enough that reset() landed
-// while the download was still in flight; a fast local mock needs size to
-// recreate that window, otherwise the first download completes before the
-// reset and the "restart" path is never exercised.
+// while the download was still in flight; a fast local mock completes the
+// same body in ~100ms, so the first download finishes before the reset and
+// the restart path is never exercised. The throttled mock below fixes that.
+// 64 KiB chunks with a 10ms pause between chunks: ~8s guaranteed minimum
+// transfer time for 50 MiB, so the 100ms polling loop below always observes
+// the download in flight and reset() deterministically lands mid-transfer.
 const RANGE_BODY_SIZE: usize = 52428800;
-static RANGE_TEST_URL: LazyLock<String> =
-    LazyLock::new(|| mock_server(HTTP_OK, vec![b'D'; RANGE_BODY_SIZE]));
+const RANGE_CHUNK_SIZE: usize = 65536;
+const RANGE_CHUNK_DELAY_MS: u64 = 10;
+static RANGE_TEST_URL: LazyLock<String> = LazyLock::new(|| {
+    mock_server_throttled(
+        HTTP_OK,
+        vec![b'D'; RANGE_BODY_SIZE],
+        RANGE_CHUNK_SIZE,
+        Duration::from_millis(RANGE_CHUNK_DELAY_MS),
+    )
+});
 static NOT_SUPPORT_RANGE_TEST_URL: LazyLock<String> =
     LazyLock::new(|| mock_server(HTTP_OK, vec![b'A'; 1042003]));
 
@@ -355,8 +367,9 @@ fn ut_request_task_timeout() {
 // @tc.step: 1. Create request with range-supported URL
 //           2. Create task with custom callback
 //           3. Start task, wait for data receive, then reset
-//           4. Verify total received data matches expected length
-// @tc.expect: Total received data length equals expected file size, no failure
+//           4. Verify the task restarted and total received data matches expected length
+// @tc.expect: Task restarted at least once, total received data length equals
+// one full download, no failure
 // @tc.type: FUNC
 // @tc.require: issue#ICN31I
 // @tc.level: level3
@@ -368,6 +381,7 @@ fn ut_request_task_reset_range() {
         data_receive: Arc<AtomicBool>,
         failed: Arc<AtomicBool>,
         total: Arc<AtomicUsize>,
+        restart_count: Arc<AtomicUsize>,
     }
     impl RequestCallback for RestartTest {
         fn on_success(&mut self, _response: Response) {
@@ -388,6 +402,11 @@ fn ut_request_task_reset_range() {
             self.data_receive.store(true, Ordering::SeqCst);
             self.total.fetch_add(data.len(), Ordering::SeqCst);
         }
+
+        fn on_restart(&mut self) {
+            self.total.store(0, Ordering::SeqCst);
+            self.restart_count.fetch_add(1, Ordering::SeqCst);
+        }
     }
 
     let mut request: cxx::UniquePtr<crate::wrapper::ffi::HttpClientRequest> =
@@ -404,12 +423,14 @@ fn ut_request_task_reset_range() {
     let total = Arc::new(AtomicUsize::new(0));
     let failed = Arc::new(AtomicBool::new(false));
     let data_receive = Arc::new(AtomicBool::new(false));
+    let restart_count = Arc::new(AtomicUsize::new(0));
 
     let callback = Box::new(RestartTest {
         finished: finished.clone(),
         data_receive: data_receive.clone(),
         failed: failed.clone(),
         total: total.clone(),
+        restart_count: restart_count.clone(),
     });
     let info_mgr = Arc::new(DownloadInfoMgr::new());
     task.set_callback_with_config(
@@ -426,11 +447,11 @@ fn ut_request_task_reset_range() {
         std::thread::sleep(std::time::Duration::from_millis(100));
     }
     task.reset();
-    let part_size = total.load(Ordering::SeqCst);
     while !finished.load(Ordering::SeqCst) {
         std::thread::sleep(std::time::Duration::from_millis(100));
     }
-    assert_eq!(total.load(Ordering::SeqCst), LENGTH + part_size);
+    assert!(restart_count.load(Ordering::SeqCst) >= 1);
+    assert_eq!(total.load(Ordering::SeqCst), LENGTH);
     assert!(!failed.load(Ordering::SeqCst));
 }
 

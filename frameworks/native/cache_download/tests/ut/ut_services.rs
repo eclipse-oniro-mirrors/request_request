@@ -56,6 +56,13 @@ fn test_text_url() -> String {
 /// clear clears every non-running task, not just the caller's).
 static CACHE_TEST_MUTEX: Mutex<()> = Mutex::new(());
 
+/// Serializes tests that set/get the CacheDownloadService singleton's global
+/// options (retry/timeout fields). libtest runs tests in parallel, and the
+/// set-then-get sequences in these tests have no cross-call atomicity, so a
+/// concurrent neighbor's set (e.g. restore-to-default) can land between one
+/// test's set and its get, making the getter observe the neighbor's value.
+static GLOBAL_OPTIONS_TEST_MUTEX: Mutex<()> = Mutex::new(());
+
 #[cfg(feature = "ohos")]
 const DOWNLOADER: Downloader = Downloader::Netstack;
 
@@ -557,6 +564,7 @@ fn ut_download_request_all_options() {
 // @tc.level: Level 0
 #[test]
 fn ut_set_global_retry_options() {
+    let _guard = GLOBAL_OPTIONS_TEST_MUTEX.lock().unwrap();
     CacheDownloadService::get_instance().set_global_retry_options(5);
     let max_retry = CacheDownloadService::get_instance().get_global_max_retry();
     assert_eq!(max_retry, 5);
@@ -578,6 +586,7 @@ fn ut_set_global_retry_options() {
 // @tc.level: Level 1
 #[test]
 fn ut_set_global_retry_options_boundary() {
+    let _guard = GLOBAL_OPTIONS_TEST_MUTEX.lock().unwrap();
     // Test max value
     CacheDownloadService::get_instance().set_global_retry_options(10);
     let max_retry = CacheDownloadService::get_instance().get_global_max_retry();
@@ -605,6 +614,7 @@ fn ut_set_global_retry_options_boundary() {
 // @tc.level: Level 0
 #[test]
 fn ut_set_global_timeout_options() {
+    let _guard = GLOBAL_OPTIONS_TEST_MUTEX.lock().unwrap();
     CacheDownloadService::get_instance().set_global_timeout_options(10, 30);
     let network_timeout = CacheDownloadService::get_instance().get_global_network_check_timeout();
     let http_timeout = CacheDownloadService::get_instance().get_global_http_total_timeout();
@@ -627,6 +637,7 @@ fn ut_set_global_timeout_options() {
 // @tc.level: Level 1
 #[test]
 fn ut_set_global_timeout_options_boundary() {
+    let _guard = GLOBAL_OPTIONS_TEST_MUTEX.lock().unwrap();
     // Test network check timeout max value (20)
     CacheDownloadService::get_instance().set_global_timeout_options(20, 60);
     let network_timeout = CacheDownloadService::get_instance().get_global_network_check_timeout();
