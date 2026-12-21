@@ -166,14 +166,21 @@ std::string Convert2String(napi_env env, napi_value object, const std::string &p
 
 // Error mapping. ConvertError rewrites inner service codes into the
 // JS-visible ExceptionErrorCode set; CreateBusinessError builds the error
-// object (preset message + custom text, optionally with a numeric code
-// property); ThrowError additionally raises it on the JS side.
+// object (message assembled by BuildBusinessErrorMessage, optionally with a
+// numeric code property); ThrowError additionally raises it on the JS side.
+// The verbatim-why-phrase delivery is gated to E_PERMISSION (201) and
+// E_PARAMETER_CHECK (401); other codes keep the legacy preset-prefixed shape.
 void ThrowError(napi_env env, ExceptionErrorCode code, const std::string &msg, bool withErrCode);
 void ConvertError(int32_t errorCode, ExceptionError &err);
+bool DeliversErrInfoVerbatim(ExceptionErrorCode errorCode);
+std::string BuildBusinessErrorMessage(ExceptionErrorCode errorCode, const std::string &errorMessage);
 napi_value CreateBusinessError(
     napi_env env, ExceptionErrorCode errorCode, const std::string &errorMessage, bool withErrCode);
 
 napi_valuetype GetValueType(napi_env env, napi_value value);
+/// Human-readable name of a napi_valuetype ("string", "object", ...),
+/// used for the "Actual: ..." part of parameter-error messages.
+std::string NapiTypeToString(napi_valuetype type);
 bool HasNamedProperty(napi_env env, napi_value object, const std::string &propertyName);
 napi_value GetNamedProperty(napi_env env, napi_value object, const std::string &propertyName);
 std::vector<std::string> GetPropertyNames(napi_env env, napi_value object);

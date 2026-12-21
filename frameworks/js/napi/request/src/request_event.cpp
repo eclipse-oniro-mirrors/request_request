@@ -362,7 +362,7 @@ ExceptionError RequestEvent::ParseSetMaxSpeedParameters(
     }
     if (argc < NapiUtils::ONE_ARG) {
         err.code = E_PARAMETER_CHECK;
-        err.errInfo = "Missing mandatory parameters, Wrong number of arguments";
+        err.errInfo = "Parameter error. Incorrect parameter count. Expected: 1, Actual: " + std::to_string(argc);
         return err;
     }
 
@@ -370,22 +370,41 @@ ExceptionError RequestEvent::ParseSetMaxSpeedParameters(
     napi_typeof(env, argv[NapiUtils::FIRST_ARGV], &valuetype);
     if (valuetype != napi_number) {
         err.code = E_PARAMETER_CHECK;
-        err.errInfo = "Incorrect parameter type, speed is not of number type";
+        err.errInfo = "Parameter error. Param[0] type mismatch. Expected: number, Actual: "
+            + NapiUtils::NapiTypeToString(valuetype);
         return err;
     }
 
     maxSpeed = NapiUtils::Convert2Int64(env, argv[NapiUtils::FIRST_ARGV]);
     if (maxSpeed < MIN_SPEED_LIMIT) {
         err.code = E_PARAMETER_CHECK;
-        err.errInfo = "Incorrect parameter value, minimum speed value is 16 KB/s";
+        err.errInfo = "Parameter error. The value of Param[0] must be at least 16384 (16 KB/s).";
     }
 
     if (maxSpeed < minSpeed) {
         err.code = E_PARAMETER_CHECK;
-        err.errInfo = "Incorrect parameter value, max speed value is less than min speed";
+        err.errInfo = "Parameter error. The value of Param[0] must not be less than the task's minSpeed.";
     }
 
     return err;
+}
+
+// Fills err with the standardized parameter-count mismatch message.
+static void FillParamCountError(ExceptionError &err, int32_t expected, size_t actual)
+{
+    err.code = E_PARAMETER_CHECK;
+    err.errInfo = "Parameter error. Incorrect parameter count. Expected: " + std::to_string(expected) + ", Actual: "
+        + std::to_string(actual);
+}
+
+// Fills err with the standardized type-mismatch message for the given
+// parameter index.
+static void FillTypeMismatchError(ExceptionError &err, int32_t index, const std::string &expected,
+    const std::string &actual)
+{
+    err.code = E_PARAMETER_CHECK;
+    err.errInfo = "Parameter error. Param[" + std::to_string(index) + "] type mismatch. Expected: " + expected
+        + ", Actual: " + actual;
 }
 
 // Validates (type[, callback]) for on/off: unwraps the native task from
@@ -411,22 +430,20 @@ ExceptionError RequestEvent::ParseOnOffParameters(
     }
 
     if ((IsRequiredParam && argc < NapiUtils::TWO_ARG) || (!IsRequiredParam && argc < NapiUtils::ONE_ARG)) {
-        err.code = E_PARAMETER_CHECK;
-        err.errInfo = "Missing mandatory parameters, Wrong number of arguments";
+        FillParamCountError(err, IsRequiredParam ? NapiUtils::TWO_ARG : NapiUtils::ONE_ARG, argc);
         return err;
     }
     napi_valuetype valuetype;
     napi_typeof(env, argv[NapiUtils::FIRST_ARGV], &valuetype);
     if (valuetype != napi_string) {
-        err.code = E_PARAMETER_CHECK;
-        err.errInfo = "Incorrect parameter type, event is not of string type";
+        FillTypeMismatchError(err, NapiUtils::FIRST_ARGV, "string", NapiUtils::NapiTypeToString(valuetype));
         return err;
     }
     jsParam.type = NapiUtils::Convert2String(env, argv[NapiUtils::FIRST_ARGV]);
     jsParam.subscribeType = StringToSubscribeType(jsParam.type, jsParam.task->config_.version);
     if (jsParam.subscribeType == SubscribeType::BUTT) {
         err.code = E_PARAMETER_CHECK;
-        err.errInfo = "Parameter verification failed, event parse error";
+        err.errInfo = "Parameter error. Param[0] must be a supported event type.";
         return err;
     }
     if (argc == NapiUtils::ONE_ARG) {
@@ -436,8 +453,7 @@ ExceptionError RequestEvent::ParseOnOffParameters(
     valuetype = napi_undefined;
     napi_typeof(env, argv[NapiUtils::SECOND_ARGV], &valuetype);
     if (valuetype != napi_function) {
-        err.code = E_PARAMETER_CHECK;
-        err.errInfo = "Incorrect parameter type, callback is not of function type";
+        FillTypeMismatchError(err, NapiUtils::SECOND_ARGV, "function", NapiUtils::NapiTypeToString(valuetype));
         return err;
     }
     jsParam.callback = argv[NapiUtils::SECOND_ARGV];

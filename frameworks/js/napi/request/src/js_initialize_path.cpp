@@ -42,19 +42,19 @@ bool JsInitialize::GetInternalPath(const std::shared_ptr<OHOS::AbilityRuntime::C
         fileName = path.substr(pattern.size(), path.size());
     }
     if (fileName.empty()) {
-        errInfo = "Parameter verification failed, GetInternalPath failed, fileName is empty";
+        errInfo = "Parameter error. Param[1].saveas is required, cannot be null or undefined";
         return false;
     }
     path = context->GetCacheDir();
     if (path.empty()) {
         REQUEST_HILOGE("internal to cache error");
-        errInfo = "Parameter verification failed, GetInternalPath failed, cache path is empty";
+        errInfo = "Parameter error. The value of Param[1].saveas is invalid.";
         return false;
     }
     path += "/" + fileName;
     if (!NapiUtils::IsPathValid(path)) {
         REQUEST_HILOGE("IsPathValid error");
-        errInfo = "Parameter verification failed, GetInternalPath failed, filePath is not valid";
+        errInfo = "Parameter error. The value of Param[1].saveas is invalid.";
         return false;
     }
     return true;
@@ -68,18 +68,18 @@ bool JsInitialize::GetSandboxPath(const std::shared_ptr<OHOS::AbilityRuntime::Co
 {
     if (!StandardizePath(context, config, path)) {
         REQUEST_HILOGE("StandardizePath Err");
-        errInfo = "Parameter verification failed, GetSandboxPath failed, StandardizePath fail";
+        errInfo = "Parameter error. The value of Param[1].saveas is invalid.";
         return false;
     };
     if (!WholeToNormal(path, pathVec) || pathVec.empty()) {
         REQUEST_HILOGE("WholeToNormal Err");
-        errInfo = "Parameter verification failed, GetSandboxPath failed, WholeToNormal path fail";
+        errInfo = "Parameter error. The value of Param[1].saveas is invalid.";
         return false;
     };
     std::string baseDir;
     if (!CheckBelongAppBaseDir(path, baseDir)) {
         REQUEST_HILOGE("CheckBelongAppBaseDir Err");
-        errInfo = "Parameter verification failed, GetSandboxPath failed, path not belong app base dir";
+        errInfo = "Parameter error. The value of Param[1].saveas is invalid.";
         return false;
     };
     return true;

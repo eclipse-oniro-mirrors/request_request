@@ -55,7 +55,16 @@ pub fn start(this: Task) -> Result<(), BusinessError> {
     let task_id = this.tid.parse().unwrap();
     RequestClient::get_instance()
         .start(task_id)
-        .map_err(|e| BusinessError::new_static(e, "Failed to start task"))
+        .map_err(|e| {
+            if e == ExceptionErrorCode::E_PERMISSION as i32 {
+                BusinessError::new_static(
+                    e,
+                    "Permission verification failed: Start the task, missing Permission: ohos.permission.INTERNET",
+                )
+            } else {
+                BusinessError::new_static(e, "Failed to start task")
+            }
+        })
 }
 
 /// Pauses a running request task.
@@ -87,7 +96,16 @@ pub fn pause(this: Task) -> Result<(), BusinessError> {
     let task_id = this.tid.parse().unwrap();
     RequestClient::get_instance()
         .pause(task_id)
-        .map_err(|e| BusinessError::new_static(e, "Failed to pause task"))
+        .map_err(|e| {
+            if e == ExceptionErrorCode::E_PERMISSION as i32 {
+                BusinessError::new_static(
+                    e,
+                    "Permission verification failed: Pause the task, missing Permission: ohos.permission.INTERNET",
+                )
+            } else {
+                BusinessError::new_static(e, "Failed to pause task")
+            }
+        })
 }
 
 /// Resumes a paused request task.
@@ -119,7 +137,16 @@ pub fn resume(this: Task) -> Result<(), BusinessError> {
     let task_id = this.tid.parse().unwrap();
     RequestClient::get_instance()
         .resume(task_id)
-        .map_err(|e| BusinessError::new_static(e, "Failed to resume task"))
+        .map_err(|e| {
+            if e == ExceptionErrorCode::E_PERMISSION as i32 {
+                BusinessError::new_static(
+                    e,
+                    "Permission verification failed: Resume the task, missing Permission: ohos.permission.INTERNET",
+                )
+            } else {
+                BusinessError::new_static(e, "Failed to resume task")
+            }
+        })
 }
 
 /// Stops a running request task.
@@ -151,7 +178,16 @@ pub fn stop(this: Task) -> Result<(), BusinessError> {
     let task_id = this.tid.parse().unwrap();
     RequestClient::get_instance()
         .stop(task_id)
-        .map_err(|e| BusinessError::new_static(e, "Failed to stop task"))
+        .map_err(|e| {
+            if e == ExceptionErrorCode::E_PERMISSION as i32 {
+                BusinessError::new_static(
+                    e,
+                    "Permission verification failed: Stop the task, missing Permission: ohos.permission.INTERNET",
+                )
+            } else {
+                BusinessError::new_static(e, "Failed to stop task")
+            }
+        })
 }
 
 /// Sets the maximum speed limit for a request task.
@@ -184,14 +220,23 @@ pub fn set_max_speed(this: Task, speed: i64) -> Result<(), BusinessError> {
     if (speed < MIN_SPEED_LIMIT) {
         return Err(BusinessError::new(
             ExceptionErrorCode::E_PARAMETER_CHECK as i32,
-            "Incorrect parameter value, minimum speed value is 16 KB/s".to_string(),
+            "Parameter error. The value of Param[1] must be at least 16384 (16 KB/s).".to_string(),
         ));
     }
     // Convert task ID from string to integer for internal use
     let task_id = this.tid.parse().unwrap();
     RequestClient::get_instance()
         .set_max_speed(task_id, speed)
-        .map_err(|e| BusinessError::new_static(e, "Failed to set task max speed"))
+        .map_err(|e| {
+            if e == ExceptionErrorCode::E_PARAMETER_CHECK as i32 {
+                BusinessError::new_static(
+                    e,
+                    "Parameter error. The value of Param[1] must be at least 16384 (16 KB/s).",
+                )
+            } else {
+                BusinessError::new_static(e, "Failed to set task max speed")
+            }
+        })
 }
 
 /// Validates the maximum speed setting against minimum speed.
@@ -214,7 +259,8 @@ pub fn check_max_speed(this: Task, speed: i64) -> Result<(), BusinessError> {
         if speed < min_speed.speed {
             return Err(BusinessError::new(
                 ExceptionErrorCode::E_PARAMETER_CHECK as i32,
-                "Incorrect parameter value, max speed value is less than min speed".to_string(),
+                "Parameter error. The value of Param[1] must not be less than the task's minSpeed."
+                    .to_string(),
             ));
         }
     }

@@ -88,7 +88,19 @@ pub fn check_config(
             return Err(BusinessError::new(13400001, message));
         }
         Err(CreateTaskError::Code(code)) => {
-            return Err(BusinessError::new(code, "Upload failed.".to_string()))
+            if code == ExceptionErrorCode::E_PERMISSION as i32 {
+                return Err(BusinessError::new(
+                    code,
+                    "Permission verification failed: Upload the file, missing Permission: ohos.permission.INTERNET".to_string(),
+                ));
+            }
+            if code == ExceptionErrorCode::E_PARAMETER_CHECK as i32 {
+                return Err(BusinessError::new(
+                    code,
+                    "Parameter error. The upload configuration is invalid.".to_string(),
+                ));
+            }
+            return Err(BusinessError::new(code, "Upload failed.".to_string()));
         }
     }
 }
@@ -165,7 +177,19 @@ pub fn upload_file(env: &AniEnv, context: AniRef, seq: i64) -> Result<UploadTask
             return Err(BusinessError::new(13400001, message));
         }
         Err(CreateTaskError::Code(code)) => {
-            return Err(BusinessError::new(code, "Upload failed.".to_string()))
+            if code == ExceptionErrorCode::E_PERMISSION as i32 {
+                return Err(BusinessError::new(
+                    code,
+                    "Permission verification failed: Upload the file, missing Permission: ohos.permission.INTERNET".to_string(),
+                ));
+            }
+            if code == ExceptionErrorCode::E_PARAMETER_CHECK as i32 {
+                return Err(BusinessError::new(
+                    code,
+                    "Parameter error. The upload configuration is invalid.".to_string(),
+                ));
+            }
+            return Err(BusinessError::new(code, "Upload failed.".to_string()));
         }
     };
 
@@ -177,10 +201,17 @@ pub fn upload_file(env: &AniEnv, context: AniRef, seq: i64) -> Result<UploadTask
         }
         Err(e) => {
             error!("Api9 upload start failed, error: {}", e);
-            Err(BusinessError::new(
-                e,
-                format!("Upload start failed with error code: {}", e),
-            ))
+            if e == ExceptionErrorCode::E_PERMISSION as i32 {
+                Err(BusinessError::new(
+                    e,
+                    "Permission verification failed: Start the upload task, missing Permission: ohos.permission.INTERNET".to_string(),
+                ))
+            } else {
+                Err(BusinessError::new(
+                    e,
+                    format!("Upload start failed with error code: {}", e),
+                ))
+            }
         }
     }
 }
@@ -222,7 +253,7 @@ pub fn delete(this: UploadTask) -> Result<bool, BusinessError> {
             );
             return Err(BusinessError::new(
                 e,
-                "Failed to delete upload task".to_string(),
+                "Permission verification failed: Delete the upload task, missing Permission: ohos.permission.INTERNET".to_string(),
             ));
         }
         Err(e) => {

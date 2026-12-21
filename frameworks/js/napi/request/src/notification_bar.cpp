@@ -32,9 +32,7 @@
 
 namespace OHOS::Request {
 
-// Parameter-validation message and length caps for the customized
-// notification (title/text).
-const std::string PARAMETER_ERROR_INFO = "wrong parameters";
+// Length caps for the customized notification (title/text).
 const std::size_t MAX_TITLE_LENGTH = 1024;
 const std::size_t MAX_TEXT_LENGTH = 3072;
 
@@ -56,7 +54,8 @@ napi_status ValidateAndSetTitle(CreateContext *context, napi_value customized)
         if (NapiUtils::GetValueType(context->env_, title) == napi_string) {
             context->notification.title = NapiUtils::Convert2String(context->env_, title);
             if (context->notification.title->size() > MAX_TITLE_LENGTH) {
-                NapiUtils::ThrowError(context->env_, E_PARAMETER_CHECK, PARAMETER_ERROR_INFO, true);
+                NapiUtils::ThrowError(context->env_, E_PARAMETER_CHECK,
+                    "Parameter error. The length of Param[0].notification.title must not exceed 1024.", true);
                 return napi_invalid_arg;
             }
         }
@@ -71,7 +70,8 @@ napi_status ValidateAndSetText(CreateContext *context, napi_value customized)
         if (NapiUtils::GetValueType(context->env_, text) == napi_string) {
             context->notification.text = NapiUtils::Convert2String(context->env_, text);
             if (context->notification.text->size() > MAX_TEXT_LENGTH) {
-                NapiUtils::ThrowError(context->env_, E_PARAMETER_CHECK, PARAMETER_ERROR_INFO, true);
+                NapiUtils::ThrowError(context->env_, E_PARAMETER_CHECK,
+                    "Parameter error. The length of Param[0].notification.text must not exceed 3072.", true);
                 return napi_invalid_arg;
             }
         }
@@ -117,7 +117,8 @@ napi_status ValidateAndSetVisibility(CreateContext *context, napi_value customiz
             if (context->notification.visibility == static_cast<uint32_t>(Visibility::NONE) ||
                 (context->notification.visibility & static_cast<uint32_t>(Visibility::ANY)) !=
                 context->notification.visibility) {
-                NapiUtils::ThrowError(context->env_, E_PARAMETER_CHECK, PARAMETER_ERROR_INFO, true);
+                NapiUtils::ThrowError(context->env_, E_PARAMETER_CHECK,
+                    "Parameter error. The value of Param[0].notification.visibility is invalid.", true);
                 return napi_invalid_arg;
             }
         } else if (NapiUtils::GetValueType(context->env_, visibility) == napi_undefined) {
@@ -125,7 +126,9 @@ napi_status ValidateAndSetVisibility(CreateContext *context, napi_value customiz
                 context->notification.visibility = VISIBILITY_COMPLETION;
             }
         } else {
-            NapiUtils::ThrowError(context->env_, E_PARAMETER_CHECK, PARAMETER_ERROR_INFO, true);
+            NapiUtils::ThrowError(context->env_, E_PARAMETER_CHECK,
+                "Parameter error. Param[0].notification.visibility type mismatch. Expected: number, Actual: "
+                    + NapiUtils::NapiTypeToString(NapiUtils::GetValueType(context->env_, visibility)), true);
             return napi_invalid_arg;
         }
     }
@@ -145,7 +148,8 @@ napi_status ValidateAndSetWantAgent(CreateContext *context, napi_value customize
                 std::make_shared<OHOS::AbilityRuntime::WantAgent::WantAgent>(*wantAgent);
             context->notification.wantAgent = OHOS::AbilityRuntime::WantAgent::WantAgentHelper::ToString(sWantAgent);
         } else {
-            NapiUtils::ThrowError(context->env_, E_PARAMETER_CHECK, PARAMETER_ERROR_INFO, true);
+            NapiUtils::ThrowError(context->env_, E_PARAMETER_CHECK,
+                "Parameter error. Param[0].notification.wantAgent type mismatch. Expected: WantAgent.", true);
             return napi_invalid_arg;
         }
     }
@@ -204,11 +208,14 @@ napi_status createNotificationParse(CreateContext *context, napi_value customize
 napi_status createInput(CreateContext *context, size_t argc, napi_value *argv, napi_value self)
 {
     if (argc < 1) {
-        NapiUtils::ThrowError(context->env_, E_PARAMETER_CHECK, PARAMETER_ERROR_INFO, true);
+        NapiUtils::ThrowError(context->env_, E_PARAMETER_CHECK,
+            "Parameter error. Incorrect parameter count. Expected: 1, Actual: " + std::to_string(argc), true);
         return napi_invalid_arg;
     }
     if (NapiUtils::GetValueType(context->env_, argv[0]) != napi_valuetype::napi_object) {
-        NapiUtils::ThrowError(context->env_, E_PARAMETER_CHECK, PARAMETER_ERROR_INFO, true);
+        NapiUtils::ThrowError(context->env_, E_PARAMETER_CHECK, "Parameter error. Param[0] type mismatch. "
+            "Expected: object, Actual: "
+                + NapiUtils::NapiTypeToString(NapiUtils::GetValueType(context->env_, argv[0])), true);
         return napi_invalid_arg;
     }
     context->gauge = false;
@@ -226,7 +233,9 @@ napi_status createInput(CreateContext *context, size_t argc, napi_value *argv, n
         } else if (NapiUtils::GetValueType(context->env_, gauge) == napi_undefined) {
             context->notification.visibility = VISIBILITY_COMPLETION;
         } else {
-            NapiUtils::ThrowError(context->env_, E_PARAMETER_CHECK, PARAMETER_ERROR_INFO, true);
+            NapiUtils::ThrowError(context->env_, E_PARAMETER_CHECK,
+                "Parameter error. Param[0].gauge type mismatch. Expected: boolean, Actual: "
+                    + NapiUtils::NapiTypeToString(NapiUtils::GetValueType(context->env_, gauge)), true);
             return napi_invalid_arg;
         }
     }
@@ -264,6 +273,48 @@ struct AttachContext : public AsyncCall::Context {
     std::vector<std::string> tids;
 };
 
+// attachGroup input: gid must be a non-empty string, tids an array whose
+// non-string entries are skipped.
+napi_status attachGroupInput(AttachContext *context, size_t argc, napi_value *argv, napi_value self)
+{
+    if (argc != NapiUtils::TWO_ARG) {
+        NapiUtils::ThrowError(context->env_, E_PARAMETER_CHECK,
+            "Parameter error. Incorrect parameter count. Expected: 2, Actual: " + std::to_string(argc), true);
+        return napi_invalid_arg;
+    }
+    if (NapiUtils::GetValueType(context->env_, argv[0]) != napi_string) {
+        NapiUtils::ThrowError(context->env_, E_PARAMETER_CHECK, "Parameter error. Param[0] type mismatch. "
+            "Expected: string, Actual: "
+                + NapiUtils::NapiTypeToString(NapiUtils::GetValueType(context->env_, argv[0])), true);
+        return napi_invalid_arg;
+    }
+    if (NapiUtils::GetValueType(context->env_, argv[1]) != napi_object) {
+        NapiUtils::ThrowError(context->env_, E_PARAMETER_CHECK, "Parameter error. Param[1] type mismatch. "
+            "Expected: object, Actual: "
+                + NapiUtils::NapiTypeToString(NapiUtils::GetValueType(context->env_, argv[1])), true);
+        return napi_invalid_arg;
+    }
+    context->gid = NapiUtils::Convert2String(context->env_, argv[0]);
+    if (context->gid == "") {
+        NapiUtils::ThrowError(context->env_, E_PARAMETER_CHECK,
+            "Parameter error. Param[0] is required, cannot be null or undefined", true);
+        return napi_invalid_arg;
+    }
+    uint32_t length = 0;
+    napi_get_array_length(context->env_, argv[1], &length);
+    for (uint32_t index = 0; index < length; ++index) {
+        napi_value name = nullptr;
+        if (napi_get_element(context->env_, argv[1], index, &name) != napi_ok) {
+            continue;
+        }
+        if (NapiUtils::GetValueType(context->env_, name) != napi_string) {
+            continue;
+        }
+        context->tids.emplace_back(NapiUtils::Convert2String(context->env_, name));
+    }
+    return napi_ok;
+}
+
 // request.agent.attachGroup(gid, tids): exactly two arguments; non-string
 // entries in the tid array are skipped. Business errors reject the promise
 // with their error code (withErrCode_).
@@ -272,33 +323,7 @@ napi_value attachGroup(napi_env env, napi_callback_info info)
     auto context = std::make_shared<AttachContext>();
     context->withErrCode_ = true;
     auto input = [context](size_t argc, napi_value *argv, napi_value self) -> napi_status {
-        if (argc != 2) {
-            NapiUtils::ThrowError(context->env_, E_PARAMETER_CHECK, PARAMETER_ERROR_INFO, true);
-            return napi_invalid_arg;
-        }
-        if (NapiUtils::GetValueType(context->env_, argv[0]) != napi_string
-            || NapiUtils::GetValueType(context->env_, argv[1]) != napi_object) {
-            NapiUtils::ThrowError(context->env_, E_PARAMETER_CHECK, PARAMETER_ERROR_INFO, true);
-            return napi_invalid_arg;
-        }
-        context->gid = NapiUtils::Convert2String(context->env_, argv[0]);
-        if (context->gid == "") {
-            NapiUtils::ThrowError(context->env_, E_PARAMETER_CHECK, PARAMETER_ERROR_INFO, true);
-            return napi_invalid_arg;
-        }
-        uint32_t length = 0;
-        napi_get_array_length(context->env_, argv[1], &length);
-        for (uint32_t index = 0; index < length; ++index) {
-            napi_value name = nullptr;
-            if (napi_get_element(context->env_, argv[1], index, &name) != napi_ok) {
-                continue;
-            }
-            if (NapiUtils::GetValueType(context->env_, name) != napi_string) {
-                continue;
-            }
-            context->tids.emplace_back(NapiUtils::Convert2String(context->env_, name));
-        }
-        return napi_ok;
+        return attachGroupInput(context.get(), argc, argv, self);
     };
     auto output = [context](napi_value *result) -> napi_status {
         if (context->innerCode_ != E_OK) {
@@ -327,16 +352,20 @@ napi_value deleteGroup(napi_env env, napi_callback_info info)
     context->withErrCode_ = true;
     auto input = [context](size_t argc, napi_value *argv, napi_value self) -> napi_status {
         if (argc != 1) {
-            NapiUtils::ThrowError(context->env_, E_PARAMETER_CHECK, PARAMETER_ERROR_INFO, true);
+            NapiUtils::ThrowError(context->env_, E_PARAMETER_CHECK,
+                "Parameter error. Incorrect parameter count. Expected: 1, Actual: " + std::to_string(argc), true);
             return napi_invalid_arg;
         }
         if (NapiUtils::GetValueType(context->env_, argv[0]) != napi_string) {
-            NapiUtils::ThrowError(context->env_, E_PARAMETER_CHECK, PARAMETER_ERROR_INFO, true);
+            NapiUtils::ThrowError(context->env_, E_PARAMETER_CHECK, "Parameter error. Param[0] type mismatch. "
+                "Expected: string, Actual: "
+                    + NapiUtils::NapiTypeToString(NapiUtils::GetValueType(context->env_, argv[0])), true);
             return napi_invalid_arg;
         }
         context->gid = NapiUtils::Convert2String(context->env_, argv[0]);
         if (context->gid == "") {
-            NapiUtils::ThrowError(context->env_, E_PARAMETER_CHECK, PARAMETER_ERROR_INFO, true);
+            NapiUtils::ThrowError(context->env_, E_PARAMETER_CHECK,
+                "Parameter error. Param[0] is required, cannot be null or undefined", true);
             return napi_invalid_arg;
         }
         return napi_ok;

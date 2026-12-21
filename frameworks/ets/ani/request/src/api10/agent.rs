@@ -55,7 +55,7 @@ pub fn check_tid(id: String) -> Result<(), BusinessError> {
     if id.is_empty() {
         return Err(BusinessError::new(
             ExceptionErrorCode::E_PARAMETER_CHECK as i32,
-            "Parameter verification failed, tid is empty".to_string(),
+            "Parameter error. Param[0] is required, cannot be null or undefined".to_string(),
         ));
     }
     if id.len() > 32 {
@@ -84,8 +84,7 @@ pub fn check_token(token: String) -> Result<(), BusinessError> {
     if token.len() < TOKEN_MIN_BYTES || token.len() > TOKEN_MAX_BYTES {
         return Err(BusinessError::new(
             ExceptionErrorCode::E_PARAMETER_CHECK as i32,
-            "Parameter verification failed, the length of token should between 8 and 2048 bytes"
-                .to_string(),
+            "Parameter error. The length of Param[0] must be between 8 and 2048 bytes.".to_string(),
         ));
     }
     Ok(())
@@ -125,7 +124,10 @@ pub fn check_config(env: &AniEnv, context: AniRef, config: Config) -> Result<i64
             match e {
                 CreateTaskError::DownloadPath(err) => {
                     let (code, message): (i32, String) = match err {
-                        DownloadPathError::InvalidPath => (401, "Invalid Path".to_string()),
+                        DownloadPathError::InvalidPath => (
+                            401,
+                            "Parameter error. The value of Param[1].saveas is invalid.".to_string(),
+                        ),
                         DownloadPathError::EmptyPath => {
                             (13400001, "Invalid file or file system error, File path is empty".to_string())
                         }
@@ -154,7 +156,19 @@ pub fn check_config(env: &AniEnv, context: AniRef, config: Config) -> Result<i64
                     Err(BusinessError::new(code, message))
                 }
                 CreateTaskError::Code(code) => {
-                    Err(BusinessError::new_static(code, "Create Task Failed"))
+                    if code == ExceptionErrorCode::E_PERMISSION as i32 {
+                        Err(BusinessError::new_static(
+                            code,
+                            "Permission verification failed: Create the task, missing Permission: ohos.permission.INTERNET",
+                        ))
+                    } else if code == ExceptionErrorCode::E_PARAMETER_CHECK as i32 {
+                        Err(BusinessError::new_static(
+                            code,
+                            "Parameter error. The task configuration is invalid.",
+                        ))
+                    } else {
+                        Err(BusinessError::new_static(code, "Create Task Failed"))
+                    }
                 }
             }
         }
@@ -215,7 +229,10 @@ pub fn create(env: &AniEnv, context: AniRef, seq: i64) -> Result<String, Busines
             match e {
                 CreateTaskError::DownloadPath(err) => {
                     let (code, message): (i32, String) = match err {
-                        DownloadPathError::InvalidPath => (401, "Invalid Path".to_string()),
+                        DownloadPathError::InvalidPath => (
+                            401,
+                            "Parameter error. The value of Param[1].saveas is invalid.".to_string(),
+                        ),
                         DownloadPathError::EmptyPath => {
                             (13400001, "Invalid file or file system error, File path is empty".to_string())
                         }
@@ -244,7 +261,19 @@ pub fn create(env: &AniEnv, context: AniRef, seq: i64) -> Result<String, Busines
                     Err(BusinessError::new(code, message))
                 }
                 CreateTaskError::Code(code) => {
-                    Err(BusinessError::new_static(code, "Create Task Failed"))
+                    if code == ExceptionErrorCode::E_PERMISSION as i32 {
+                        Err(BusinessError::new_static(
+                            code,
+                            "Permission verification failed: Create the task, missing Permission: ohos.permission.INTERNET",
+                        ))
+                    } else if code == ExceptionErrorCode::E_PARAMETER_CHECK as i32 {
+                        Err(BusinessError::new_static(
+                            code,
+                            "Parameter error. The task configuration is invalid.",
+                        ))
+                    } else {
+                        Err(BusinessError::new_static(code, "Create Task Failed"))
+                    }
                 }
             }
         }
@@ -271,7 +300,7 @@ pub fn get_task(context: AniRef, id: String, token: Option<String>) -> Result<Ta
     let task_id = id.parse::<i64>().map_err(|_| {
         BusinessError::new(
             ExceptionErrorCode::E_TASK_NOT_FOUND as i32,
-            "Invalid task ID format".to_string(),
+            "Parameter error. Param[0] type mismatch. Expected: task ID string.".to_string(),
         )
     })?;
     RequestClient::get_instance()
@@ -280,7 +309,16 @@ pub fn get_task(context: AniRef, id: String, token: Option<String>) -> Result<Ta
             tid: id,
             config: Config::from(c),
         })
-        .map_err(|e| BusinessError::new(e, "Failed to get download task".to_string()))
+        .map_err(|e| {
+            if e == ExceptionErrorCode::E_PERMISSION as i32 {
+                BusinessError::new(
+                    e,
+                    "Permission verification failed: Get the task, missing Permission: ohos.permission.INTERNET".to_string(),
+                )
+            } else {
+                BusinessError::new(e, "Failed to get download task".to_string())
+            }
+        })
 }
 
 /// Removes a task with the specified ID.
@@ -315,12 +353,21 @@ pub fn remove(id: String) -> Result<(), BusinessError> {
     let task_id = id.parse::<i64>().map_err(|_| {
         BusinessError::new(
             ExceptionErrorCode::E_TASK_NOT_FOUND as i32,
-            "Invalid task ID format".to_string(),
+            "Parameter error. Param[0] type mismatch. Expected: task ID string.".to_string(),
         )
     })?;
     RequestClient::get_instance()
         .remove(task_id)
-        .map_err(|e| BusinessError::new_static(e, "Failed to remove task"))?;
+        .map_err(|e| {
+            if e == ExceptionErrorCode::E_PERMISSION as i32 {
+                BusinessError::new_static(
+                    e,
+                    "Permission verification failed: Remove the task, missing Permission: ohos.permission.INTERNET",
+                )
+            } else {
+                BusinessError::new_static(e, "Failed to remove task")
+            }
+        })?;
     CallbackManager::get_instance().remove_task(task_id);
     Ok(())
 }
@@ -356,7 +403,7 @@ pub fn show(id: String) -> Result<TaskInfo, BusinessError> {
     let task_id = id.parse::<i64>().map_err(|_| {
         BusinessError::new(
             ExceptionErrorCode::E_PARAMETER_CHECK as i32,
-            "Invalid task ID format".to_string(),
+            "Parameter error. Param[0] type mismatch. Expected: task ID string.".to_string(),
         )
     })?;
     RequestClient::get_instance()
@@ -365,7 +412,16 @@ pub fn show(id: String) -> Result<TaskInfo, BusinessError> {
             info!("Api10 get task info: {:?}", info);
             TaskInfo::from(info)
         })
-        .map_err(|e| BusinessError::new(e, "Failed to get download task info".to_string()))
+        .map_err(|e| {
+            if e == ExceptionErrorCode::E_PERMISSION as i32 {
+                BusinessError::new(
+                    e,
+                    "Permission verification failed: Get the task info, missing Permission: ohos.permission.INTERNET".to_string(),
+                )
+            } else {
+                BusinessError::new(e, "Failed to get download task info".to_string())
+            }
+        })
 }
 
 /// Touches a task with the specified ID and authentication token.
@@ -394,7 +450,16 @@ pub fn touch(id: String, token: String) -> Result<TaskInfo, BusinessError> {
             info!("Api10 touch task info: {:?}", info);
             TaskInfo::from(info)
         })
-        .map_err(|e| BusinessError::new_static(e, "Failed to touch task"))
+        .map_err(|e| {
+            if e == ExceptionErrorCode::E_PERMISSION as i32 {
+                BusinessError::new_static(
+                    e,
+                    "Permission verification failed: Touch the task, missing Permission: ohos.permission.INTERNET",
+                )
+            } else {
+                BusinessError::new_static(e, "Failed to touch task")
+            }
+        })
 }
 
 /// Searches for tasks matching the given filter criteria.
@@ -446,7 +511,16 @@ pub fn search(filter: Option<Filter>) -> Result<Vec<String>, BusinessError> {
             info!("Api10 search tasks: {:?}", tasks);
             tasks
         })
-        .map_err(|e| BusinessError::new(e, "Failed to search tasks".to_string()))
+        .map_err(|e| {
+            if e == ExceptionErrorCode::E_PERMISSION as i32 {
+                BusinessError::new(
+                    e,
+                    "Permission verification failed: Search tasks, missing Permission: ohos.permission.INTERNET".to_string(),
+                )
+            } else {
+                BusinessError::new(e, "Failed to search tasks".to_string())
+            }
+        })
 }
 
 /// Queries a task with the specified ID.
@@ -467,7 +541,7 @@ pub fn query(id: String) -> Result<TaskInfo, BusinessError> {
     let task_id = id.parse::<i64>().map_err(|_| {
         BusinessError::new(
             ExceptionErrorCode::E_PARAMETER_CHECK as i32,
-            "Invalid task ID format".to_string(),
+            "Parameter error. Param[0] type mismatch. Expected: task ID string.".to_string(),
         )
     })?;
     RequestClient::get_instance()
@@ -476,5 +550,14 @@ pub fn query(id: String) -> Result<TaskInfo, BusinessError> {
             info!("Api10 query task info: {:?}", info);
             TaskInfo::from(info)
         })
-        .map_err(|e| BusinessError::new_static(e, "Failed to query task"))
+        .map_err(|e| {
+            if e == ExceptionErrorCode::E_PERMISSION as i32 {
+                BusinessError::new_static(
+                    e,
+                    "Permission verification failed: Query the task, missing Permission: ohos.permission.DOWNLOAD_SESSION_MANAGER or ohos.permission.UPLOAD_SESSION_MANAGER",
+                )
+            } else {
+                BusinessError::new_static(e, "Failed to query task")
+            }
+        })
 }

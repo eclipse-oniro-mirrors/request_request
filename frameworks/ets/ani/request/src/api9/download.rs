@@ -92,7 +92,19 @@ pub fn check_config(
             return Err(BusinessError::new(13400001, message));
         }
         Err(CreateTaskError::Code(code)) => {
-            return Err(BusinessError::new(code, "Download failed.".to_string()))
+            if code == ExceptionErrorCode::E_PERMISSION as i32 {
+                return Err(BusinessError::new(
+                    code,
+                    "Permission verification failed: Download the file, missing Permission: ohos.permission.INTERNET".to_string(),
+                ));
+            }
+            if code == ExceptionErrorCode::E_PARAMETER_CHECK as i32 {
+                return Err(BusinessError::new(
+                    code,
+                    "Parameter error. The download configuration is invalid.".to_string(),
+                ));
+            }
+            return Err(BusinessError::new(code, "Download failed.".to_string()));
         }
     }
 }
@@ -178,7 +190,19 @@ pub fn download_file(
             return Err(BusinessError::new(13400001, message));
         }
         Err(CreateTaskError::Code(code)) => {
-            return Err(BusinessError::new(code, "Download failed.".to_string()))
+            if code == ExceptionErrorCode::E_PERMISSION as i32 {
+                return Err(BusinessError::new(
+                    code,
+                    "Permission verification failed: Download the file, missing Permission: ohos.permission.INTERNET".to_string(),
+                ));
+            }
+            if code == ExceptionErrorCode::E_PARAMETER_CHECK as i32 {
+                return Err(BusinessError::new(
+                    code,
+                    "Parameter error. The download configuration is invalid.".to_string(),
+                ));
+            }
+            return Err(BusinessError::new(code, "Download failed.".to_string()));
         }
     };
 
@@ -191,10 +215,17 @@ pub fn download_file(
         }
         Err(e) => {
             error!("Api9 download start failed, error: {}", e);
-            Err(BusinessError::new(
-                e,
-                format!("Download start failed with error code: {}", e),
-            ))
+            if e == ExceptionErrorCode::E_PERMISSION as i32 {
+                Err(BusinessError::new(
+                    e,
+                    "Permission verification failed: Start the download task, missing Permission: ohos.permission.INTERNET".to_string(),
+                ))
+            } else {
+                Err(BusinessError::new(
+                    e,
+                    format!("Download start failed with error code: {}", e),
+                ))
+            }
         }
     }
 }
@@ -239,7 +270,7 @@ pub fn delete(this: DownloadTask) -> Result<bool, BusinessError> {
             );
             return Err(BusinessError::new(
                 e,
-                "Failed to delete download task".to_string(),
+                "Permission verification failed: Delete the download task, missing Permission: ohos.permission.INTERNET".to_string(),
             ));
         }
         Err(e) => {
@@ -380,7 +411,16 @@ pub fn get_task_info(this: DownloadTask) -> Result<DownloadInfo, BusinessError> 
     RequestClient::get_instance()
         .show_task(this.task_id.parse().unwrap())
         .map(|info| DownloadInfo::from(info))
-        .map_err(|e| BusinessError::new(e, "Failed to get download task info".to_string()))
+        .map_err(|e| {
+            if e == ExceptionErrorCode::E_PERMISSION as i32 {
+                BusinessError::new(
+                    e,
+                    "Permission verification failed: Get the task info, missing Permission: ohos.permission.INTERNET".to_string(),
+                )
+            } else {
+                BusinessError::new(e, "Failed to get download task info".to_string())
+            }
+        })
 }
 
 /// Gets the MIME type of a download task.
@@ -423,7 +463,7 @@ pub fn get_task_mime_type(this: DownloadTask) -> Result<String, BusinessError> {
             } else {
                 Err(BusinessError::new(
                     e,
-                    "Failed to get task mime type".to_string(),
+                    "Permission verification failed: Get task mime type, missing Permission: ohos.permission.INTERNET".to_string(),
                 ))
             }
         }

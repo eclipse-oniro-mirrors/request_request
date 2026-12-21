@@ -56,8 +56,8 @@ struct ExceptionError {
 };
 
 static constexpr const char *E_OK_INFO = "Check succeeded";
-static constexpr const char *E_PERMISSION_INFO = "The permissions check fails";
-static constexpr const char *E_PARAMETER_CHECK_INFO = "The parameters check fails";
+static constexpr const char *E_PERMISSION_INFO = "Permission verification failed.";
+static constexpr const char *E_PARAMETER_CHECK_INFO = "Parameter error.";
 static constexpr const char *E_UNSUPPORTED_INFO = "Call unsupported api";
 static constexpr const char *E_FILE_IO_INFO = "Invalid file or file system error";
 static constexpr const char *E_FILE_PATH_INFO = "File path not supported or invalid";

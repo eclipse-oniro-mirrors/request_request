@@ -21,6 +21,7 @@
 #include <cstdint>
 #include <cstring>
 #include <limits>
+#include <map>
 #include <memory>
 #include <optional>
 
@@ -75,6 +76,31 @@ struct Range {
     int64_t minVal;
     int64_t maxVal;
 };
+
+// Human-readable name of a napi_valuetype, used for the "Actual: ..." part of
+// parameter-error messages. Table-driven: a lookup miss yields "unknown".
+static std::map<napi_valuetype, std::string> BuildNapiTypeNames()
+{
+    return {
+        { napi_undefined, "undefined" },
+        { napi_null, "null" },
+        { napi_boolean, "boolean" },
+        { napi_number, "number" },
+        { napi_string, "string" },
+        { napi_symbol, "symbol" },
+        { napi_object, "object" },
+        { napi_function, "function" },
+        { napi_external, "external" },
+        { napi_bigint, "bigint" },
+    };
+}
+
+static std::string NapiTypeToString(napi_valuetype type)
+{
+    static const std::map<napi_valuetype, std::string> typeNames = BuildNapiTypeNames();
+    auto it = typeNames.find(type);
+    return it != typeNames.end() ? it->second : "unknown";
+}
 
 // Reads the optional numeric property fieldName of obj into outValue.
 // Returns true when the field is missing (outValue keeps its value) or is a
@@ -474,6 +500,32 @@ PreloadCallback CreatePreloadCallback(napi_env env, const std::string url)
     };
 }
 
+// Fills options from the download options object (headers, sslType, caPath,
+// cacheStrategy, retry, timeouts). Returns false (after throwing) on an
+// out-of-range numeric field; missing or wrong-typed fields keep defaults.
+static bool ParseDownloadOptions(napi_env env, napi_value arg, std::unique_ptr<PreloadOptions> &options, bool &isUpdate)
+{
+    options = std::make_unique<PreloadOptions>();
+    SetOptionsHeaders(env, arg, options);
+    SetOptionsSslType(env, arg, options);
+    napi_value napiCaPath = GetNamedProperty(env, arg, "caPath");
+    if (napiCaPath != nullptr) {
+        options->caPath = GetStringValueWithDefault(env, napiCaPath);
+    }
+    isUpdate = true;
+    GetCacheStrategy(env, arg, isUpdate);
+    if (!SetOptionsRetry(env, arg, options)) {
+        ThrowError(env, E_PARAMETER_CHECK,
+            "Parameter error. The value of Param[1].retry.maxRetryCount must be between 0 and 10.");
+        return false;
+    }
+    if (!SetOptionsTimeout(env, arg, options)) {
+        ThrowError(env, E_PARAMETER_CHECK, "Parameter error. The value of Param[1].timeout is out of range.");
+        return false;
+    }
+    return true;
+}
+
 /**
  * @brief JS API download(url: string, options?: object): void.
  *
@@ -486,40 +538,35 @@ PreloadCallback CreatePreloadCallback(napi_env env, const std::string url)
 napi_value download(napi_env env, napi_callback_info info)
 {
     if (!CheckInternetPermission()) {
-        ThrowError(env, E_PERMISSION, "internet permission denied");
+        ThrowError(env, E_PERMISSION,
+            "Permission verification failed: Download the resource, missing Permission: ohos.permission.INTERNET");
         REQUEST_HILOGI("internet permission denied");
         return nullptr;
     }
     size_t argc = 2;
     napi_value args[2] = { nullptr };
     PRELOAD_NAPI_CALL(env, napi_get_cb_info(env, info, &argc, args, nullptr, nullptr), "napi_get_cb_info failed");
-    if (GetValueType(env, args[0]) != napi_string || GetValueType(env, args[1]) != napi_object) {
-        ThrowError(env, E_PARAMETER_CHECK, "parameter error");
+    if (GetValueType(env, args[0]) != napi_string) {
+        ThrowError(env, E_PARAMETER_CHECK,
+            "Parameter error. Param[0] type mismatch. Expected: string, Actual: " +
+                NapiTypeToString(GetValueType(env, args[0])));
+        return nullptr;
+    }
+    if (GetValueType(env, args[1]) != napi_object) {
+        ThrowError(env, E_PARAMETER_CHECK,
+            "Parameter error. Param[1] type mismatch. Expected: object, Actual: " +
+                NapiTypeToString(GetValueType(env, args[1])));
         return nullptr;
     }
     size_t urlLength = GetStringLength(env, args[0]);
     if (urlLength > MAX_UTL_LENGTH) {
-        ThrowError(env, E_PARAMETER_CHECK, "url exceeds the maximum length");
+        ThrowError(env, E_PARAMETER_CHECK, "Parameter error. The length of Param[0] must not exceed 8192.");
         return nullptr;
     }
     std::string url = GetValueString(env, args[0], urlLength);
-    std::unique_ptr<PreloadOptions> options = std::make_unique<PreloadOptions>();
-    SetOptionsHeaders(env, args[1], options);
-    SetOptionsSslType(env, args[1], options);
-    napi_value napiCaPath = GetNamedProperty(env, args[1], "caPath");
-    if (napiCaPath != nullptr) {
-        std::string caPath = GetStringValueWithDefault(env, napiCaPath);
-        options->caPath = caPath;
-    }
+    std::unique_ptr<PreloadOptions> options;
     bool isUpdate = true;
-    GetCacheStrategy(env, args[1], isUpdate);
-    // Parameter validation: throw an error when out of range
-    if (!SetOptionsRetry(env, args[1], options)) {
-        ThrowError(env, E_PARAMETER_CHECK, "maxRetryCount out of range");
-        return nullptr;
-    }
-    if (!SetOptionsTimeout(env, args[1], options)) {
-        ThrowError(env, E_PARAMETER_CHECK, "timeout parameter out of range");
+    if (!ParseDownloadOptions(env, args[1], options, isUpdate)) {
         return nullptr;
     }
     auto jsCallback = CreatePreloadCallback(env, url);
@@ -539,12 +586,14 @@ napi_value cancel(napi_env env, napi_callback_info info)
     napi_value args[1] = { nullptr };
     PRELOAD_NAPI_CALL(env, napi_get_cb_info(env, info, &argc, args, nullptr, nullptr), "napi_get_cb_info failed");
     if (GetValueType(env, args[0]) != napi_string) {
-        ThrowError(env, E_PARAMETER_CHECK, "parameter error");
+        ThrowError(env, E_PARAMETER_CHECK,
+            "Parameter error. Param[0] type mismatch. Expected: string, Actual: " +
+                NapiTypeToString(GetValueType(env, args[0])));
         return nullptr;
     }
     size_t urlLength = GetStringLength(env, args[0]);
     if (urlLength > MAX_UTL_LENGTH) {
-        ThrowError(env, E_PARAMETER_CHECK, "url exceeds the maximum length");
+        ThrowError(env, E_PARAMETER_CHECK, "Parameter error. The length of Param[0] must not exceed 8192.");
         return nullptr;
     }
     std::string url = GetValueString(env, args[0], urlLength);
@@ -565,12 +614,14 @@ napi_value setMemoryCacheSize(napi_env env, napi_callback_info info)
     PRELOAD_NAPI_CALL(env, napi_get_cb_info(env, info, &argc, args, nullptr, nullptr), "napi_get_cb_info failed");
 
     if (GetValueType(env, args[0]) != napi_number) {
-        ThrowError(env, E_PARAMETER_CHECK, "parameter error");
+        ThrowError(env, E_PARAMETER_CHECK,
+            "Parameter error. Param[0] type mismatch. Expected: number, Actual: " +
+                NapiTypeToString(GetValueType(env, args[0])));
         return nullptr;
     }
     int64_t size = GetValueNum(env, args[0]);
     if (size > MAX_MEM_SIZE) {
-        ThrowError(env, E_PARAMETER_CHECK, "memory cache size exceeds the maximum value");
+        ThrowError(env, E_PARAMETER_CHECK, "Parameter error. The value of Param[0] must not exceed 1073741824.");
         return nullptr;
     }
     Preload::GetInstance()->SetRamCacheSize(size);
@@ -590,12 +641,14 @@ napi_value setFileCacheSize(napi_env env, napi_callback_info info)
     PRELOAD_NAPI_CALL(env, napi_get_cb_info(env, info, &argc, args, nullptr, nullptr), "napi_get_cb_info failed");
 
     if (GetValueType(env, args[0]) != napi_number) {
-        ThrowError(env, E_PARAMETER_CHECK, "parameter error");
+        ThrowError(env, E_PARAMETER_CHECK,
+            "Parameter error. Param[0] type mismatch. Expected: number, Actual: " +
+                NapiTypeToString(GetValueType(env, args[0])));
         return nullptr;
     }
     int64_t size = GetValueNum(env, args[0]);
     if (size > MAX_FILE_SIZE) {
-        ThrowError(env, E_PARAMETER_CHECK, "file cache size exceeds the maximum value");
+        ThrowError(env, E_PARAMETER_CHECK, "Parameter error. The value of Param[0] must not exceed 4294967296.");
         return nullptr;
     }
     Preload::GetInstance()->SetFileCacheSize(size);
@@ -615,16 +668,18 @@ napi_value setDownloadInfoListSize(napi_env env, napi_callback_info info)
     PRELOAD_NAPI_CALL(env, napi_get_cb_info(env, info, &argc, args, nullptr, nullptr), "napi_get_cb_info failed");
 
     if (GetValueType(env, args[0]) != napi_number) {
-        ThrowError(env, E_PARAMETER_CHECK, "parameter error");
+        ThrowError(env, E_PARAMETER_CHECK,
+            "Parameter error. Param[0] type mismatch. Expected: number, Actual: " +
+                NapiTypeToString(GetValueType(env, args[0])));
         return nullptr;
     }
     int64_t size = GetValueNum(env, args[0]);
     if (size > MAX_INFO_LIST_SIZE) {
-        ThrowError(env, E_PARAMETER_CHECK, "info list size exceeds the maximum value");
+        ThrowError(env, E_PARAMETER_CHECK, "Parameter error. The value of Param[0] must not exceed 8192.");
         return nullptr;
     }
     if (size < 0) {
-        ThrowError(env, E_PARAMETER_CHECK, "info list size is negative");
+        ThrowError(env, E_PARAMETER_CHECK, "Parameter error. The value of Param[0] must not be negative.");
         return nullptr;
     }
     Preload::GetInstance()->SetDownloadInfoListSize(size);
@@ -640,7 +695,9 @@ napi_value setDownloadInfoListSize(napi_env env, napi_callback_info info)
 napi_value getDownloadInfo(napi_env env, napi_callback_info info)
 {
     if (!CheckNetworkInfoPermission()) {
-        ThrowError(env, E_PERMISSION, "GET_NETWORK_INFO permission denied");
+        ThrowError(env, E_PERMISSION,
+            "Permission verification failed: Get the download info, missing Permission: "
+            "ohos.permission.GET_NETWORK_INFO");
         REQUEST_HILOGI("GET_NETWORK_INFO permission denied");
         return nullptr;
     }
@@ -648,12 +705,14 @@ napi_value getDownloadInfo(napi_env env, napi_callback_info info)
     napi_value args[1] = { nullptr };
     PRELOAD_NAPI_CALL(env, napi_get_cb_info(env, info, &argc, args, nullptr, nullptr), "napi_get_cb_info failed");
     if (GetValueType(env, args[0]) != napi_string) {
-        ThrowError(env, E_PARAMETER_CHECK, "parameter error");
+        ThrowError(env, E_PARAMETER_CHECK,
+            "Parameter error. Param[0] type mismatch. Expected: string, Actual: " +
+                NapiTypeToString(GetValueType(env, args[0])));
         return nullptr;
     }
     size_t urlLength = GetStringLength(env, args[0]);
     if (urlLength > MAX_UTL_LENGTH) {
-        ThrowError(env, E_PARAMETER_CHECK, "url exceeds the maximum length");
+        ThrowError(env, E_PARAMETER_CHECK, "Parameter error. The length of Param[0] must not exceed 8192.");
         return nullptr;
     }
     std::string url = GetValueString(env, args[0], urlLength);
@@ -707,22 +766,31 @@ napi_value onDownloadSuccess(napi_env env, napi_callback_info info)
 
     // parameter check
     if (argc < TWO_ARG) {
-        ThrowError(env, E_PARAMETER_CHECK, "missing mandatory parameters, wrong number of arguments");
+        ThrowError(env, E_PARAMETER_CHECK,
+            "Parameter error. Incorrect parameter count. Expected: 2, Actual: " + std::to_string(argc));
         return nullptr;
     }
     if (GetValueType(env, args[0]) != napi_string) {
-        ThrowError(env, E_PARAMETER_CHECK, "parameter url type error");
+        ThrowError(env, E_PARAMETER_CHECK,
+            "Parameter error. Param[0] type mismatch. Expected: string, Actual: " +
+                NapiTypeToString(GetValueType(env, args[0])));
         return nullptr;
     }
     size_t urlLength = GetStringLength(env, args[0]);
-    if (urlLength == 0 || urlLength > MAX_UTL_LENGTH) {
-        ThrowError(env, E_PARAMETER_CHECK, urlLength == 0 ? "url is empty" : "url exceeds the maximum length");
+    if (urlLength == 0) {
+        ThrowError(env, E_PARAMETER_CHECK, "Parameter error. Param[0] is required, cannot be null or undefined");
+        return nullptr;
+    }
+    if (urlLength > MAX_UTL_LENGTH) {
+        ThrowError(env, E_PARAMETER_CHECK, "Parameter error. The length of Param[0] must not exceed 8192.");
         return nullptr;
     }
     std::string url = GetValueString(env, args[0], urlLength);
 
     if (GetValueType(env, args[1]) != napi_function) {
-        ThrowError(env, E_PARAMETER_CHECK, "parameter callback type error");
+        ThrowError(env, E_PARAMETER_CHECK,
+            "Parameter error. Param[1] type mismatch. Expected: function, Actual: " +
+                NapiTypeToString(GetValueType(env, args[1])));
         return nullptr;
     }
 
@@ -751,21 +819,30 @@ napi_value onDownloadError(napi_env env, napi_callback_info info)
     }
     // parameter check
     if (argc < TWO_ARG) {
-        ThrowError(env, E_PARAMETER_CHECK, "missing mandatory parameters, wrong number of arguments");
+        ThrowError(env, E_PARAMETER_CHECK,
+            "Parameter error. Incorrect parameter count. Expected: 2, Actual: " + std::to_string(argc));
         return nullptr;
     }
     if (GetValueType(env, args[0]) != napi_string) {
-        ThrowError(env, E_PARAMETER_CHECK, "parameter url type error");
+        ThrowError(env, E_PARAMETER_CHECK,
+            "Parameter error. Param[0] type mismatch. Expected: string, Actual: " +
+                NapiTypeToString(GetValueType(env, args[0])));
         return nullptr;
     }
     size_t urlLength = GetStringLength(env, args[0]);
-    if (urlLength == 0 || urlLength > MAX_UTL_LENGTH) {
-        ThrowError(env, E_PARAMETER_CHECK, urlLength == 0 ? "url is empty" : "url exceeds the maximum length");
+    if (urlLength == 0) {
+        ThrowError(env, E_PARAMETER_CHECK, "Parameter error. Param[0] is required, cannot be null or undefined");
+        return nullptr;
+    }
+    if (urlLength > MAX_UTL_LENGTH) {
+        ThrowError(env, E_PARAMETER_CHECK, "Parameter error. The length of Param[0] must not exceed 8192.");
         return nullptr;
     }
     std::string url = GetValueString(env, args[0], urlLength);
     if (GetValueType(env, args[1]) != napi_function) {
-        ThrowError(env, E_PARAMETER_CHECK, "parameter callback type error");
+        ThrowError(env, E_PARAMETER_CHECK,
+            "Parameter error. Param[1] type mismatch. Expected: function, Actual: " +
+                NapiTypeToString(GetValueType(env, args[1])));
         return nullptr;
     }
 
@@ -794,13 +871,19 @@ napi_value offDownloadSuccess(napi_env env, napi_callback_info info)
 
     // parameter check
     if (GetValueType(env, args[0]) != napi_string) {
-        ThrowError(env, E_PARAMETER_CHECK, "parameter url type error");
+        ThrowError(env, E_PARAMETER_CHECK,
+            "Parameter error. Param[0] type mismatch. Expected: string, Actual: " +
+                NapiTypeToString(GetValueType(env, args[0])));
         return nullptr;
     }
 
     size_t urlLength = GetStringLength(env, args[0]);
-    if (urlLength == 0 || urlLength > MAX_UTL_LENGTH) {
-        ThrowError(env, E_PARAMETER_CHECK, urlLength == 0 ? "url is empty" : "url exceeds the maximum length");
+    if (urlLength == 0) {
+        ThrowError(env, E_PARAMETER_CHECK, "Parameter error. Param[0] is required, cannot be null or undefined");
+        return nullptr;
+    }
+    if (urlLength > MAX_UTL_LENGTH) {
+        ThrowError(env, E_PARAMETER_CHECK, "Parameter error. The length of Param[0] must not exceed 8192.");
         return nullptr;
     }
 
@@ -813,7 +896,9 @@ napi_value offDownloadSuccess(napi_env env, napi_callback_info info)
     }
 
     if (GetValueType(env, args[1]) != napi_function) {
-        ThrowError(env, E_PARAMETER_CHECK, "parameter callback type error");
+        ThrowError(env, E_PARAMETER_CHECK,
+            "Parameter error. Param[1] type mismatch. Expected: function, Actual: " +
+                NapiTypeToString(GetValueType(env, args[1])));
         return nullptr;
     }
 
@@ -842,13 +927,19 @@ napi_value offDownloadError(napi_env env, napi_callback_info info)
 
     // parameter check
     if (GetValueType(env, args[0]) != napi_string) {
-        ThrowError(env, E_PARAMETER_CHECK, "parameter url type error");
+        ThrowError(env, E_PARAMETER_CHECK,
+            "Parameter error. Param[0] type mismatch. Expected: string, Actual: " +
+                NapiTypeToString(GetValueType(env, args[0])));
         return nullptr;
     }
 
     size_t urlLength = GetStringLength(env, args[0]);
-    if (urlLength == 0 || urlLength > MAX_UTL_LENGTH) {
-        ThrowError(env, E_PARAMETER_CHECK, urlLength == 0 ? "url is empty" : "url exceeds the maximum length");
+    if (urlLength == 0) {
+        ThrowError(env, E_PARAMETER_CHECK, "Parameter error. Param[0] is required, cannot be null or undefined");
+        return nullptr;
+    }
+    if (urlLength > MAX_UTL_LENGTH) {
+        ThrowError(env, E_PARAMETER_CHECK, "Parameter error. The length of Param[0] must not exceed 8192.");
         return nullptr;
     }
 
@@ -861,7 +952,9 @@ napi_value offDownloadError(napi_env env, napi_callback_info info)
     }
 
     if (GetValueType(env, args[1]) != napi_function) {
-        ThrowError(env, E_PARAMETER_CHECK, "parameter callback type error");
+        ThrowError(env, E_PARAMETER_CHECK,
+            "Parameter error. Param[1] type mismatch. Expected: function, Actual: " +
+                NapiTypeToString(GetValueType(env, args[1])));
         return nullptr;
     }
 
@@ -893,13 +986,16 @@ napi_value setGlobalRetryOptions(napi_env env, napi_callback_info info)
     }
 
     if (GetValueType(env, args[0]) != napi_object) {
-        ThrowError(env, E_PARAMETER_CHECK, "parameter type error");
+        ThrowError(env, E_PARAMETER_CHECK,
+            "Parameter error. Param[0] type mismatch. Expected: object, Actual: " +
+                NapiTypeToString(GetValueType(env, args[0])));
         return nullptr;
     }
 
     if (!ParseNumberField(env, args[0], "maxRetryCount", {MIN_RETRY_COUNT, MAX_RETRY_COUNT},
         retryOptions.maxRetryCount)) {
-        ThrowError(env, E_PARAMETER_CHECK, "maxRetryCount type error or out of range");
+        ThrowError(env, E_PARAMETER_CHECK,
+            "Parameter error. The value of Param[0].maxRetryCount must be a number between 0 and 10.");
         return nullptr;
     }
 
@@ -932,19 +1028,23 @@ napi_value setGlobalTimeoutOptions(napi_env env, napi_callback_info info)
     }
 
     if (GetValueType(env, args[0]) != napi_object) {
-        ThrowError(env, E_PARAMETER_CHECK, "parameter type error");
+        ThrowError(env, E_PARAMETER_CHECK,
+            "Parameter error. Param[0] type mismatch. Expected: object, Actual: " +
+                NapiTypeToString(GetValueType(env, args[0])));
         return nullptr;
     }
 
     if (!ParseNumberField(env, args[0], "networkCheckTimeout", {MIN_NETWORK_CHECK_TIMEOUT, MAX_NETWORK_CHECK_TIMEOUT},
         timeoutOptions.networkCheckTimeout)) {
-        ThrowError(env, E_PARAMETER_CHECK, "networkCheckTimeout type error or out of range");
+        ThrowError(env, E_PARAMETER_CHECK,
+            "Parameter error. The value of Param[0].networkCheckTimeout must be a number between 0 and 20.");
         return nullptr;
     }
 
     if (!ParseNumberField(env, args[0], "httpTotalTimeout", {MIN_HTTP_TOTAL_TIMEOUT, MAX_HTTP_TOTAL_TIMEOUT},
         timeoutOptions.httpTotalTimeout)) {
-        ThrowError(env, E_PARAMETER_CHECK, "httpTotalTimeout type error or out of range");
+        ThrowError(env, E_PARAMETER_CHECK,
+            "Parameter error. The value of Param[0].httpTotalTimeout must be a number between 1 and 4294967.");
         return nullptr;
     }
 

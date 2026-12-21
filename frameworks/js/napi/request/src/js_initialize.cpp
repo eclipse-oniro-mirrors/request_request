@@ -41,8 +41,8 @@ napi_value JsInitialize::Initialize(napi_env env, napi_callback_info info, Versi
     REQUEST_NAPI_CALL(env, napi_get_cb_info(env, info, &argc, argv, &self, nullptr), "napi_get_cb_info failed");
     int32_t number = version == Version::API8 ? NapiUtils::ONE_ARG : NapiUtils::TWO_ARG;
     if (static_cast<int32_t>(argc) < number) {
-        NapiUtils::ThrowError(
-            env, E_PARAMETER_CHECK, "Missing mandatory parameters, invalid parameter count", withErrCode);
+        NapiUtils::ThrowError(env, E_PARAMETER_CHECK, "Parameter error. Incorrect parameter count. Expected: "
+            + std::to_string(number) + ", Actual: " + std::to_string(argc), withErrCode);
         return nullptr;
     }
 
